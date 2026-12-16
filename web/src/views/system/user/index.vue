@@ -1,5 +1,5 @@
 <script setup>
-import { h, onMounted, ref, resolveDirective, withDirectives } from 'vue'
+import { h, onMounted, ref } from 'vue'
 import {
   NButton,
   NCheckbox,
@@ -24,7 +24,7 @@ import CrudModal from '@/components/table/CrudModal.vue'
 import CrudTable from '@/components/table/CrudTable.vue'
 
 import { formatDate, renderIcon } from '@/utils'
-import { useCRUD } from '@/composables'
+import { useCRUD, usePermission } from '@/composables'
 // import { loginTypeMap, loginTypeOptions } from '@/constant/data'
 import api from '@/api'
 import TheIcon from '@/components/icon/TheIcon.vue'
@@ -34,7 +34,7 @@ defineOptions({ name: '用户管理' })
 
 const $table = ref(null)
 const queryItems = ref({})
-const vPermission = resolveDirective('permission')
+const { hasPerm } = usePermission()
 
 const {
   modalVisible,
@@ -157,7 +157,7 @@ const columns = [
     fixed: 'right',
     render(row) {
       return [
-        withDirectives(
+        hasPerm('system:user:update') &&
           h(
             NButton,
             {
@@ -176,17 +176,15 @@ const columns = [
               icon: renderIcon('material-symbols:edit', { size: 16 }),
             }
           ),
-          [[vPermission, 'post/api/v1/user/update']]
-        ),
-        h(
-          NPopconfirm,
-          {
-            onPositiveClick: () => handleDelete({ user_id: row.id }, false),
-            onNegativeClick: () => {},
-          },
-          {
-            trigger: () =>
-              withDirectives(
+        hasPerm('system:user:delete') &&
+          h(
+            NPopconfirm,
+            {
+              onPositiveClick: () => handleDelete({ user_id: row.id }, false),
+              onNegativeClick: () => {},
+            },
+            {
+              trigger: () =>
                 h(
                   NButton,
                   {
@@ -199,28 +197,27 @@ const columns = [
                     icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
                   }
                 ),
-                [[vPermission, 'delete/api/v1/user/delete']]
-              ),
-            default: () => h('div', {}, '确定删除该用户吗?'),
-          }
-        ),
-        !row.is_superuser && h(
-          NPopconfirm,
-          {
-            onPositiveClick: async () => {
-              try {
-                await api.resetPassword({ user_id: row.id });
-                $message.success('密码已成功重置为123456');
-                await $table.value?.handleSearch();
-              } catch (error) {
-                $message.error('重置密码失败: ' + error.message);
-              }
+              default: () => h('div', {}, '确定删除该用户吗?'),
+            }
+          ),
+        !row.is_superuser &&
+          hasPerm('system:user:reset_password') &&
+          h(
+            NPopconfirm,
+            {
+              onPositiveClick: async () => {
+                try {
+                  const res = await api.resetPassword({ user_id: row.id })
+                  $message.success(res.msg || '密码已成功重置为123456')
+                  await $table.value?.handleSearch()
+                } catch (error) {
+                  $message.error('重置密码失败: ' + error.message)
+                }
+              },
+              onNegativeClick: () => {},
             },
-            onNegativeClick: () => {},
-          },
-          {
-            trigger: () =>
-              withDirectives(
+            {
+              trigger: () =>
                 h(
                   NButton,
                   {
@@ -233,12 +230,10 @@ const columns = [
                     icon: renderIcon('material-symbols:lock-reset', { size: 16 }),
                   }
                 ),
-                [[vPermission, 'post/api/v1/user/reset_password']]
-              ),
-            default: () => h('div', {}, '确定重置用户密码为123456吗?'),
-          }
-        ),
-      ]
+              default: () => h('div', {}, '确定重置用户密码为123456吗?'),
+            }
+          ),
+      ].filter(Boolean)
     },
   },
 ]
@@ -375,7 +370,7 @@ const validateAddUser = {
     <NLayoutContent>
       <CommonPage show-footer title="用户列表">
         <template #action>
-          <NButton v-permission="'post/api/v1/user/create'" type="primary" @click="handleAdd">
+          <NButton v-permission="'system:user:create'" type="primary" @click="handleAdd">
             <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建用户
           </NButton>
         </template>

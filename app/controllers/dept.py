@@ -70,8 +70,8 @@ class DeptController(CRUDBase[Dept, DeptCreate, DeptUpdate]):
         await self.update_dept_closure(session, new_obj)
         return new_obj
 
-    async def update_dept(self, session: AsyncSession, obj_in: DeptUpdate) -> Dept:
-        """更新部门信息，并在 parent_id 变更时校验合法性并重建子树闭包。"""
+    async def update_dept(self, session: AsyncSession, obj_in: DeptUpdate, *, is_superuser: bool) -> Dept:
+        """更新部门信息，并在 parent_id 变更时校验超级管理员权限、拓扑合法性及重建子树闭包。"""
         dept_obj = await self.get(session, id=obj_in.id)
         if dept_obj.is_deleted:
             raise HTTPException(status_code=400, detail="部门已删除")
@@ -81,10 +81,12 @@ class DeptController(CRUDBase[Dept, DeptCreate, DeptUpdate]):
 
         # ⚠️ [Bug Fix] 原实现在更新 dept_obj.parent_id 前就重建 DeptClosure，且未校验自环与子孙环路，也未重建后代闭包
         # 原因：update_dept_closure 读取的是旧 dept_obj.parent_id，且仅清理当前节点未同步更新子节点在闭包表中的祖先链
-        # 修复：变更 parent_id 时先校验非自身、存在且非当前部门后代，先落库更新部门字段，
+        # 修复：变更 parent_id 时先校验仅超级管理员可操作，再校验非自身、存在且非当前部门后代，先落库更新部门字段，
         #       再按拓扑顺序清理并重建整棵子树闭包
         parent_changed = new_parent_id != old_parent_id
         if parent_changed:
+            if not is_superuser:
+                raise HTTPException(status_code=403, detail="仅超级管理员允许修改父级部门")
             if new_parent_id == obj_in.id:
                 raise HTTPException(status_code=400, detail="不能将自身设为父部门")
             if new_parent_id != 0:

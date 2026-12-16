@@ -74,13 +74,17 @@ async def get_user_menu(session: AsyncSession = Depends(get_session)):
 
     allowed_types = (MenuType.CATALOG.value, MenuType.MENU.value)
     if user_obj.is_superuser:
-        stmt = select(Menu).where(Menu.menu_type.in_(allowed_types)).order_by(Menu.order, Menu.id)
+        stmt = (
+            select(Menu)
+            .where(Menu.menu_type.in_(allowed_types), Menu.is_active.is_(True))
+            .order_by(Menu.order, Menu.id)
+        )
         menus = list((await session.scalars(stmt)).all())
     else:
         menu_by_id: dict[int, Menu] = {}
         for role_obj in user_obj.roles:
             for menu in role_obj.menus:
-                if menu.menu_type in allowed_types:
+                if menu.menu_type in allowed_types and menu.is_active:
                     menu_by_id[menu.id] = menu
         menus = sorted(menu_by_id.values(), key=lambda m: (m.order, m.id))
 
@@ -112,10 +116,14 @@ async def get_user_perms(session: AsyncSession = Depends(get_session)):
         raise NotFoundError(f"User(id={user_id}) 不存在")
 
     if user_obj.is_superuser:
-        perms_rows = (await session.scalars(select(Menu.perms).where(Menu.perms.is_not(None)))).all()
+        perms_rows = (
+            await session.scalars(select(Menu.perms).where(Menu.perms.is_not(None), Menu.is_active.is_(True)))
+        ).all()
         perms = sorted({perm for perm in perms_rows if perm})
     else:
-        perms = sorted({menu.perms for role_obj in user_obj.roles for menu in role_obj.menus if menu.perms})
+        perms = sorted(
+            {menu.perms for role_obj in user_obj.roles for menu in role_obj.menus if menu.perms and menu.is_active}
+        )
 
     return Success(data=perms)
 

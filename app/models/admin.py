@@ -102,6 +102,9 @@ class Menu(Base, IDMixin, TimestampMixin):
     path: Mapped[str] = mapped_column(String(100), default="", index=True, comment="菜单路径")
     order: Mapped[int] = mapped_column(Integer, default=0, index=True, comment="排序")
     parent_id: Mapped[int] = mapped_column(Integer, default=0, index=True, comment="父菜单ID")
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), index=True, comment="是否激活"
+    )
     is_hidden: Mapped[bool] = mapped_column(Boolean, default=False, comment="是否隐藏")
     component: Mapped[str] = mapped_column(String(100), default="", comment="组件")
     keepalive: Mapped[bool] = mapped_column(Boolean, default=True, comment="存活")

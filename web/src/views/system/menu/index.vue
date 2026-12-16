@@ -1,5 +1,5 @@
 <script setup>
-import { h, onMounted, ref, resolveDirective, withDirectives } from 'vue'
+import { h, onMounted, ref } from 'vue'
 import {
   NButton,
   NForm,
@@ -7,6 +7,7 @@ import {
   NInput,
   NInputNumber,
   NPopconfirm,
+  NSpace,
   NSwitch,
   NTreeSelect,
   NRadio,
@@ -19,21 +20,25 @@ import CrudModal from '@/components/table/CrudModal.vue'
 import CrudTable from '@/components/table/CrudTable.vue'
 import IconPicker from '@/components/icon/IconPicker.vue'
 import TheIcon from '@/components/icon/TheIcon.vue'
+import PageControlsDrawer from './components/PageControlsDrawer.vue'
 
 import { formatDate, renderIcon } from '@/utils'
-import { useCRUD } from '@/composables'
+import { useCRUD, usePermission } from '@/composables'
 import api from '@/api'
 
 defineOptions({ name: '菜单管理' })
 
 const $table = ref(null)
 const queryItems = ref({})
-const vPermission = resolveDirective('permission')
+const { hasPerm } = usePermission()
+const controlsDrawerVisible = ref(false)
+const activePageMenu = ref(null)
 
 // 表单初始化内容
 const initForm = {
   order: 1,
   keepalive: true,
+  is_active: true,
 }
 
 const {
@@ -104,6 +109,50 @@ const columns = [
   { title: '跳转路径', key: 'redirect', width: 80, ellipsis: { tooltip: true }, align: 'center' },
   { title: '组件路径', key: 'component', width: 80, ellipsis: { tooltip: true }, align: 'center' },
   {
+    title: '受控控件',
+    key: 'controls_summary',
+    width: 110,
+    align: 'center',
+    render(row) {
+      if (row.menu_type !== 'menu') {
+        return h('span', { class: 'text-gray-400' }, '—')
+      }
+      return h(
+        NSpace,
+        { justify: 'center', size: 4 },
+        {
+          default: () => [
+            h(
+              NTag,
+              { size: 'small', type: 'info', bordered: false },
+              { default: () => `${row.button_count ?? 0} 按钮` }
+            ),
+            h(
+              NTag,
+              { size: 'small', type: 'warning', bordered: false },
+              { default: () => `${row.tab_count ?? 0} 页签` }
+            ),
+          ],
+        }
+      )
+    },
+  },
+  {
+    title: '激活',
+    key: 'is_active',
+    width: 50,
+    align: 'center',
+    render(row) {
+      return h(NSwitch, {
+        size: 'small',
+        rubberBand: false,
+        value: row.is_active,
+        disabled: !hasPerm('system:menu:update'),
+        onUpdateValue: () => handleUpdateActive(row),
+      })
+    },
+  },
+  {
     title: '保活',
     key: 'keepalive',
     width: 40,
@@ -143,19 +192,19 @@ const columns = [
   {
     title: '操作',
     key: 'actions',
-    width: 120,
+    width: 165,
     align: 'center',
     fixed: 'right',
     render(row) {
       return [
-        withDirectives(
+        row.menu_type !== 'menu' &&
+          hasPerm('system:menu:create') &&
           h(
             NButton,
             {
               size: 'tiny',
               quaternary: true,
               type: 'primary',
-              style: `display: ${row.children && row.menu_type !== 'menu' ? '' : 'none'};`,
               onClick: () => {
                 initForm.parent_id = row.id
                 initForm.menu_type = 'menu'
@@ -165,9 +214,24 @@ const columns = [
             },
             { default: () => '子菜单', icon: renderIcon('material-symbols:add', { size: 16 }) }
           ),
-          [[vPermission, 'post/api/v1/menu/create']]
-        ),
-        withDirectives(
+        row.menu_type === 'menu' &&
+          h(
+            NButton,
+            {
+              size: 'tiny',
+              quaternary: true,
+              type: 'warning',
+              onClick: () => {
+                activePageMenu.value = row
+                controlsDrawerVisible.value = true
+              },
+            },
+            {
+              default: () => '控件管理',
+              icon: renderIcon('material-symbols:tune', { size: 16 }),
+            }
+          ),
+        hasPerm('system:menu:update') &&
           h(
             NButton,
             {
@@ -184,56 +248,64 @@ const columns = [
               icon: renderIcon('material-symbols:edit-outline', { size: 16 }),
             }
           ),
-          [[vPermission, 'post/api/v1/menu/update']]
-        ),
-        h(
-          NPopconfirm,
-          {
-            onPositiveClick: () => handleDelete({ id: row.id }, false),
-          },
-          {
-            trigger: () =>
-              withDirectives(
+        (!row.children || row.children.length === 0) &&
+          hasPerm('system:menu:delete') &&
+          h(
+            NPopconfirm,
+            {
+              onPositiveClick: () => handleDelete({ id: row.id }, false),
+            },
+            {
+              trigger: () =>
                 h(
                   NButton,
                   {
                     size: 'tiny',
                     quaternary: true,
                     type: 'error',
-                    style: `display: ${row.children && row.children.length > 0 ? 'none' : ''};`, //有子菜单不允许删除
                   },
                   {
                     default: () => '删除',
                     icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
                   }
                 ),
-                [[vPermission, 'delete/api/v1/menu/delete']]
-              ),
-            default: () => h('div', {}, '确定删除该菜单吗?'),
-          }
-        ),
-      ]
+              default: () => h('div', {}, '确定删除该菜单吗?'),
+            }
+          ),
+      ].filter(Boolean)
     },
   },
 ]
+
+// 修改是否激活
+async function handleUpdateActive(row) {
+  if (!row.id) return
+  const nextVal = !row.is_active
+  const res = await api.updateMenu({ id: row.id, is_active: nextVal })
+  row.is_active = nextVal
+  $message?.success(res.msg || (nextVal ? '已激活' : '已停用'))
+}
+
 // 修改是否keepalive
 async function handleUpdateKeepalive(row) {
   if (!row.id) return
   row.publishing = true
-  row.keepalive = row.keepalive === false ? true : false
-  await api.updateMenu(row)
+  const nextVal = !row.keepalive
+  const res = await api.updateMenu({ id: row.id, keepalive: nextVal })
+  row.keepalive = nextVal
   row.publishing = false
-  $message?.success(row.keepalive ? '已开启' : '已关闭')
+  $message?.success(res.msg || (row.keepalive ? '已开启' : '已关闭'))
 }
 
 // 修改是否隐藏
 async function handleUpdateHidden(row) {
   if (!row.id) return
   row.publishing = true
-  row.is_hidden = row.is_hidden === false ? true : false
-  await api.updateMenu(row)
+  const nextVal = !row.is_hidden
+  const res = await api.updateMenu({ id: row.id, is_hidden: nextVal })
+  row.is_hidden = nextVal
   row.publishing = false
-  $message?.success(row.is_hidden ? '已隐藏' : '已取消隐藏')
+  $message?.success(res.msg || (row.is_hidden ? '已隐藏' : '已取消隐藏'))
 }
 
 // 新增菜单(可选目录)
@@ -241,10 +313,15 @@ function handleClickAdd() {
   initForm.parent_id = 0
   initForm.menu_type = 'catalog'
   initForm.is_hidden = false
+  initForm.is_active = true
   initForm.order = 1
   initForm.keepalive = true
   showMenuType.value = true
   handleAdd()
+}
+
+function handleControlsUpdated() {
+  $table.value?.handleSearch()
 }
 
 async function getTreeSelect() {
@@ -259,7 +336,7 @@ async function getTreeSelect() {
   <!-- 业务页面 -->
   <CommonPage show-footer title="菜单列表">
     <template #action>
-      <NButton v-permission="'post/api/v1/menu/create'" type="primary" @click="handleClickAdd">
+      <NButton v-permission="'system:menu:create'" type="primary" @click="handleClickAdd">
         <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建根菜单
       </NButton>
     </template>
@@ -348,6 +425,9 @@ async function getTreeSelect() {
         <NFormItem label="显示排序" path="order">
           <NInputNumber v-model:value="modalForm.order" :min="1" />
         </NFormItem>
+        <NFormItem label="是否激活" path="is_active">
+          <NSwitch v-model:value="modalForm.is_active" />
+        </NFormItem>
         <NFormItem label="是否隐藏" path="is_hidden">
           <NSwitch v-model:value="modalForm.is_hidden" />
         </NFormItem>
@@ -356,5 +436,11 @@ async function getTreeSelect() {
         </NFormItem>
       </NForm>
     </CrudModal>
+
+    <PageControlsDrawer
+      v-model:show="controlsDrawerVisible"
+      :page-menu="activePageMenu"
+      @updated="handleControlsUpdated"
+    />
   </CommonPage>
 </template>

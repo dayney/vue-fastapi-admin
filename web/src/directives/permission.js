@@ -1,22 +1,12 @@
-import { useUserStore, usePermissionStore } from '@/store'
-
-function hasPermission(permission) {
-  const userStore = useUserStore()
-  const userPermissionStore = usePermissionStore()
-
-  const accessApis = userPermissionStore.apis
-  if (userStore.isSuperUser) {
-    return true
-  }
-  return accessApis.includes(permission)
-}
+import { usePermissionStore } from '@/store'
 
 export default function setupPermissionDirective(app) {
   function updateElVisible(el, permission) {
     if (!permission) {
-      throw new Error(`need roles: like v-permission="get/api/v1/user/list"`)
+      throw new Error('need perms: like v-permission="system:user:create"')
     }
-    if (!hasPermission(permission)) {
+    const permissionStore = usePermissionStore()
+    if (!permissionStore.hasPermission(permission)) {
       el.parentElement?.removeChild(el)
     }
   }

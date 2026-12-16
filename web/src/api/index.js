@@ -6,6 +6,7 @@ export default {
     request.post('/base/refresh_token', data, { noNeedToken: true, _isRefreshRequest: true }),
   getUserInfo: () => request.get('/base/userinfo'),
   getUserMenu: () => request.get('/base/usermenu'),
+  getUserPerms: () => request.get('/base/userperms'),
   getUserApi: () => request.get('/base/userapi'),
   // profile
   updatePassword: (data = {}) => request.post('/base/update_password', data),
@@ -25,6 +26,7 @@ export default {
   getRoleAuthorized: (params = {}) => request.get('/role/authorized', { params }),
   // menus
   getMenus: (params = {}) => request.get('/menu/list', { params }),
+  getMenuControls: (params = {}) => request.get('/menu/controls', { params }),
   createMenu: (data = {}) => request.post('/menu/create', data),
   updateMenu: (data = {}) => request.post('/menu/update', data),
   deleteMenu: (params = {}) => request.delete('/menu/delete', { params }),

@@ -47,6 +47,23 @@ export const basicRoutes = [
     meta: { order: 99 },
   },
   {
+    name: 'RoleAuthorizeLayout',
+    path: '/system/role/authorize',
+    component: Layout,
+    isHidden: true,
+    children: [
+      {
+        path: ':id',
+        name: 'RoleAuthorize',
+        component: () => import('@/views/system/role/authorize/index.vue'),
+        meta: {
+          title: '设置角色权限',
+          icon: 'carbon:user-role',
+        },
+      },
+    ],
+  },
+  {
     name: 'ErrorPage',
     path: '/error-page',
     component: Layout,

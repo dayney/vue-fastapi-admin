@@ -1,5 +1,5 @@
 <script setup>
-import { h, onMounted, ref, resolveDirective, withDirectives } from 'vue'
+import { h, onMounted, ref } from 'vue'
 import { NButton, NForm, NFormItem, NInput, NPopconfirm } from 'naive-ui'
 
 import CommonPage from '@/components/page/CommonPage.vue'
@@ -9,7 +9,7 @@ import CrudTable from '@/components/table/CrudTable.vue'
 import TheIcon from '@/components/icon/TheIcon.vue'
 
 import { renderIcon } from '@/utils'
-import { useCRUD } from '@/composables'
+import { useCRUD, usePermission } from '@/composables'
 // import { loginTypeMap, loginTypeOptions } from '@/constant/data'
 import api from '@/api'
 
@@ -17,7 +17,7 @@ defineOptions({ name: 'API管理' })
 
 const $table = ref(null)
 const queryItems = ref({})
-const vPermission = resolveDirective('permission')
+const { hasPerm } = usePermission()
 
 const {
   modalVisible,
@@ -123,7 +123,7 @@ const columns = [
     fixed: 'right',
     render(row) {
       return [
-        withDirectives(
+        hasPerm('system:api:update') &&
           h(
             NButton,
             {
@@ -140,17 +140,15 @@ const columns = [
               icon: renderIcon('material-symbols:edit', { size: 16 }),
             }
           ),
-          [[vPermission, 'post/api/v1/api/update']]
-        ),
-        h(
-          NPopconfirm,
-          {
-            onPositiveClick: () => handleDelete({ api_id: row.id }, false),
-            onNegativeClick: () => {},
-          },
-          {
-            trigger: () =>
-              withDirectives(
+        hasPerm('system:api:delete') &&
+          h(
+            NPopconfirm,
+            {
+              onPositiveClick: () => handleDelete({ api_id: row.id }, false),
+              onNegativeClick: () => {},
+            },
+            {
+              trigger: () =>
                 h(
                   NButton,
                   {
@@ -163,12 +161,10 @@ const columns = [
                     icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
                   }
                 ),
-                [[vPermission, 'delete/api/v1/api/delete']]
-              ),
-            default: () => h('div', {}, '确定删除该API吗?'),
-          }
-        ),
-      ]
+              default: () => h('div', {}, '确定删除该API吗?'),
+            }
+          ),
+      ].filter(Boolean)
     },
   },
 ]
@@ -180,7 +176,7 @@ const columns = [
     <template #action>
       <div>
         <NButton
-          v-permission="'post/api/v1/api/create'"
+          v-permission="'system:api:create'"
           class="float-right mr-15"
           type="primary"
           @click="handleAdd"
@@ -188,7 +184,7 @@ const columns = [
           <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建API
         </NButton>
         <NButton
-          v-permission="'post/api/v1/api/refresh'"
+          v-permission="'system:api:refresh'"
           class="float-right mr-15"
           type="warning"
           @click="handleRefreshApi"

@@ -87,6 +87,9 @@ async def update_menu(
     if "parent_id" in update_data and update_data["parent_id"] is None:
         raise HTTPException(status_code=400, detail="parent_id 不能为空")
 
+    if "is_active" in update_data and update_data["is_active"] is None:
+        raise HTTPException(status_code=400, detail="is_active 不能为空")
+
     merged_type = MenuType(update_data["menu_type"] if "menu_type" in update_data else existing.menu_type)
     merged_parent_id = update_data["parent_id"] if "parent_id" in update_data else existing.parent_id
     merged_perms = update_data["perms"] if "perms" in update_data else existing.perms

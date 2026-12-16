@@ -45,6 +45,7 @@ class BaseMenu(BaseModel):
     icon: Optional[str] = None
     order: int = 0
     parent_id: int = 0
+    is_active: bool = True
     is_hidden: bool = False
     component: str = ""
     keepalive: bool = True
@@ -63,6 +64,7 @@ class MenuCreate(BaseModel):
     path: str = Field(default="", max_length=100, examples=["/system/user"])
     order: int = Field(default=0, examples=[1])
     parent_id: int = Field(default=0, examples=[0])
+    is_active: bool = Field(default=True)
     is_hidden: bool = Field(default=False)
     component: str = Field(default="", max_length=100, examples=["/system/user"])
     keepalive: bool = Field(default=True)
@@ -77,6 +79,11 @@ class MenuCreate(BaseModel):
     @classmethod
     def _default_int_if_none(cls, value: Any) -> int:
         return 0 if value is None else value
+
+    @field_validator("is_active", mode="before")
+    @classmethod
+    def _default_is_active_if_none(cls, value: Any) -> bool:
+        return True if value is None else value
 
     @field_validator("is_hidden", mode="before")
     @classmethod
@@ -143,6 +150,7 @@ class MenuUpdate(BaseModel):
     path: Optional[str] = Field(default=None, max_length=100, examples=["/system/user"])
     order: Optional[int] = Field(default=None, examples=[1])
     parent_id: Optional[int] = Field(default=None, examples=[0])
+    is_active: Optional[bool] = Field(default=None)
     is_hidden: Optional[bool] = Field(default=None)
     component: Optional[str] = Field(default=None, max_length=100, examples=["/system/user"])
     keepalive: Optional[bool] = Field(default=None)

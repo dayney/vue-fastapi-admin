@@ -44,7 +44,7 @@ export async function addDynamicRoutes() {
     // 修复：统一收口到 try 块内，失败时中断路由加载并执行 logout
     !userStore.userId && (await userStore.getUserInfo())
     const accessRoutes = await permissionStore.generateRoutes()
-    await permissionStore.getAccessApis()
+    await permissionStore.getAccessPerms()
     accessRoutes.forEach((route) => {
       !router.hasRoute(route.name) && router.addRoute(route)
     })

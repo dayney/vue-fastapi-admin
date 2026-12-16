@@ -1,5 +1,5 @@
 <script setup>
-import { h, onMounted, ref, resolveDirective, withDirectives } from 'vue'
+import { computed, h, onMounted, ref } from 'vue'
 import { NButton, NForm, NFormItem, NInput, NInputNumber, NPopconfirm, NTreeSelect } from 'naive-ui'
 
 import CommonPage from '@/components/page/CommonPage.vue'
@@ -9,18 +9,20 @@ import CrudTable from '@/components/table/CrudTable.vue'
 import TheIcon from '@/components/icon/TheIcon.vue'
 
 import { renderIcon } from '@/utils'
-import { useCRUD } from '@/composables'
-// import { loginTypeMap, loginTypeOptions } from '@/constant/data'
+import { useCRUD, usePermission } from '@/composables'
+import { useUserStore } from '@/store'
 import api from '@/api'
 
 defineOptions({ name: '部门管理' })
 
 const $table = ref(null)
 const queryItems = ref({})
-const vPermission = resolveDirective('permission')
+const { hasPerm } = usePermission()
+const userStore = useUserStore()
 
 const {
   modalVisible,
+  modalAction,
   modalTitle,
   modalLoading,
   handleSave,
@@ -30,20 +32,54 @@ const {
   handleDelete,
   handleAdd,
 } = useCRUD({
-  name: 'API',
-  initForm: { order: 0 },
+  // ⚠️ [Bug Fix] 原弹窗标题名称硬编码为 'API'，导致新增/编辑部门时错误显示「新增API / 编辑API」
+  // 原因：从 API 管理页面复制 useCRUD 配置时未修改 name 字段
+  // 修复：将 name 修正为 '部门'
+  name: '部门',
+  initForm: { order: 0, parent_id: 0 },
   doCreate: api.createDept,
   doUpdate: api.updateDept,
   doDelete: api.deleteDept,
-  refresh: () => $table.value?.handleSearch(),
+  refresh: () => {
+    $table.value?.handleSearch()
+    loadDeptTree()
+  },
 })
 
-const deptOption = ref([])
-const isDisabled = ref(false)
+const deptTree = ref([])
+
+async function loadDeptTree() {
+  const res = await api.getDepts()
+  deptTree.value = res.data
+}
+
+function markSubtreeDisabled(nodes, targetId, parentDisabled = false) {
+  return nodes.map((node) => {
+    const disabled = parentDisabled || node.id === targetId
+    return {
+      ...node,
+      disabled,
+      children: node.children ? markSubtreeDisabled(node.children, targetId, disabled) : [],
+    }
+  })
+}
+
+const selectableDeptOptions = computed(() => {
+  const children =
+    modalAction.value === 'edit' && modalForm.value.id
+      ? markSubtreeDisabled(deptTree.value, modalForm.value.id)
+      : deptTree.value
+  return [{ id: 0, name: '顶级部门', children }]
+})
+
+// ⚠️ [Bug Fix] 原逻辑在编辑顶级部门（parent_id === 0）时无条件禁用父级部门，且未校验超级管理员身份
+// 原因：硬编码根据 row.parent_id === 0 控制 isDisabled，导致超级管理员无法调整顶级部门归属，而非超级管理员却可修改子部门父级
+// 修复：编辑部门时仅依据当前用户是否为超级管理员控制禁用状态（超级管理员可修改，非超级管理员不可修改），新增部门保持可选
+const isParentDeptDisabled = computed(() => modalAction.value === 'edit' && !userStore.isSuperUser)
 
 onMounted(() => {
   $table.value?.handleSearch()
-  api.getDepts().then((res) => (deptOption.value = res.data))
+  loadDeptTree()
 })
 
 const deptRules = {
@@ -54,11 +90,6 @@ const deptRules = {
       trigger: ['input', 'blur', 'change'],
     },
   ],
-}
-
-async function addDepts() {
-  isDisabled.value = false
-  handleAdd()
 }
 
 const columns = [
@@ -84,39 +115,29 @@ const columns = [
     fixed: 'right',
     render(row) {
       return [
-        withDirectives(
+        hasPerm('system:dept:update') &&
           h(
             NButton,
             {
               size: 'small',
               type: 'primary',
               style: 'margin-left: 8px;',
-              onClick: () => {
-                console.log('row', row.parent_id)
-                if (row.parent_id === 0) {
-                  isDisabled.value = true
-                } else {
-                  isDisabled.value = false
-                }
-                handleEdit(row)
-              },
+              onClick: () => handleEdit(row),
             },
             {
               default: () => '编辑',
               icon: renderIcon('material-symbols:edit', { size: 16 }),
             }
           ),
-          [[vPermission, 'post/api/v1/dept/update']]
-        ),
-        h(
-          NPopconfirm,
-          {
-            onPositiveClick: () => handleDelete({ dept_id: row.id }, false),
-            onNegativeClick: () => {},
-          },
-          {
-            trigger: () =>
-              withDirectives(
+        hasPerm('system:dept:delete') &&
+          h(
+            NPopconfirm,
+            {
+              onPositiveClick: () => handleDelete({ dept_id: row.id }, false),
+              onNegativeClick: () => {},
+            },
+            {
+              trigger: () =>
                 h(
                   NButton,
                   {
@@ -129,12 +150,10 @@ const columns = [
                     icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
                   }
                 ),
-                [[vPermission, 'delete/api/v1/dept/delete']]
-              ),
-            default: () => h('div', {}, '确定删除该部门吗?'),
-          }
-        ),
-      ]
+              default: () => h('div', {}, '确定删除该部门吗?'),
+            }
+          ),
+      ].filter(Boolean)
     },
   },
 ]
@@ -146,10 +165,10 @@ const columns = [
     <template #action>
       <div>
         <NButton
-          v-permission="'post/api/v1/dept/create'"
+          v-permission="'system:dept:create'"
           class="float-right mr-15"
           type="primary"
-          @click="addDepts"
+          @click="handleAdd"
         >
           <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建部门
         </NButton>
@@ -193,13 +212,12 @@ const columns = [
         <NFormItem label="父级部门" path="parent_id">
           <NTreeSelect
             v-model:value="modalForm.parent_id"
-            :options="deptOption"
+            :options="selectableDeptOptions"
             key-field="id"
             label-field="name"
             placeholder="请选择父级部门"
-            clearable
             default-expand-all
-            :disabled="isDisabled"
+            :disabled="isParentDeptDisabled"
           ></NTreeSelect>
         </NFormItem>
         <NFormItem label="部门名称" path="name">
@@ -209,7 +227,7 @@ const columns = [
           <NInput v-model:value="modalForm.desc" type="textarea" clearable />
         </NFormItem>
         <NFormItem label="排序" path="order">
-          <NInputNumber v-model:value="modalForm.order" min="0"></NInputNumber>
+          <NInputNumber v-model:value="modalForm.order" :min="0"></NInputNumber>
         </NFormItem>
       </NForm>
     </CrudModal>

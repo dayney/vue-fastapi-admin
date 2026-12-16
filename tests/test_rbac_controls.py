@@ -753,6 +753,191 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertNotIn("MyRawPassword!99", str(pwd_log.request_args))
         self.assertNotIn("NewRawPassword!88", str(pwd_log.request_args))
 
+    def test_09_menu_control_is_active_toggle_and_filtering(self):
+        """验证 Menu.is_active 停用后在 /base/userperms 过滤但仍保留在管理树中，重新激活后恢复。"""
+        tree = self._get_menu_tree(include_controls=True)
+        role_page = _find_node_by_name(tree, "角色管理")
+        user_page = _find_node_by_name(tree, "用户管理")
+        sys_catalog = _find_node_by_name(tree, "系统管理")
+        target_btn = next(
+            ctrl
+            for ctrl in user_page["children"]
+            if ctrl["menu_type"] == "button" and ctrl["perms"] == "system:user:create"
+        )
+        target_tab = next(
+            ctrl
+            for ctrl in role_page["children"]
+            if ctrl["menu_type"] == "tab" and ctrl["perms"] == "system:role:tab:api"
+        )
+
+        # 创建一个拥有这些控件的普通角色与用户
+        role_id = self._create_role("active_toggle_role", "测试激活开关")
+        auth_resp = self.client.post(
+            "/api/v1/role/authorized",
+            json={
+                "id": role_id,
+                "menu_ids": [sys_catalog["id"], user_page["id"], role_page["id"], target_btn["id"], target_tab["id"]],
+                "api_infos": [],
+            },
+            headers=self.admin_headers,
+        )
+        self.assertEqual(auth_resp.status_code, 200, auth_resp.text)
+        self._create_user(
+            username="active_toggle_user",
+            email="active_toggle@example.com",
+            role_ids=[role_id],
+        )
+        user_headers = {"token": self._login(self.client, "active_toggle_user", "User123!@#")}
+
+        # 初始状态（is_active=True）：超管与该用户均拥有这两个 perms
+        self.assertTrue(target_btn["is_active"])
+        self.assertTrue(target_tab["is_active"])
+        admin_perms_before = self.client.get("/api/v1/base/userperms", headers=self.admin_headers).json()["data"]
+        user_perms_before = self.client.get("/api/v1/base/userperms", headers=user_headers).json()["data"]
+        self.assertIn("system:user:create", admin_perms_before)
+        self.assertIn("system:role:tab:api", admin_perms_before)
+        self.assertEqual(user_perms_before, ["system:role:tab:api", "system:user:create"])
+
+        # 停用这两个控件（局部更新仅传 id 与 is_active）
+        try:
+            for ctrl_id in (target_btn["id"], target_tab["id"]):
+                resp_off = self._update_menu({"id": ctrl_id, "is_active": False})
+                self.assertEqual(resp_off.status_code, 200, resp_off.text)
+
+            # /menu/controls 与 /menu/list?include_controls=true 仍可看到并反映 is_active=False
+            controls_resp = self.client.get(
+                "/api/v1/menu/controls",
+                params={"menu_id": role_page["id"]},
+                headers=self.admin_headers,
+            )
+            self.assertEqual(controls_resp.status_code, 200, controls_resp.text)
+            tab_item = next(t for t in controls_resp.json()["data"]["tabs"] if t["id"] == target_tab["id"])
+            self.assertFalse(tab_item["is_active"])
+
+            # /base/userperms 对超管与普通用户均过滤掉已停用控件
+            admin_perms_off = self.client.get("/api/v1/base/userperms", headers=self.admin_headers).json()["data"]
+            user_perms_off = self.client.get("/api/v1/base/userperms", headers=user_headers).json()["data"]
+            self.assertNotIn("system:user:create", admin_perms_off)
+            self.assertNotIn("system:role:tab:api", admin_perms_off)
+            self.assertEqual(user_perms_off, [])
+        finally:
+            # 恢复激活状态，确保测试后状态干净
+            for ctrl_id in (target_btn["id"], target_tab["id"]):
+                resp_on = self._update_menu({"id": ctrl_id, "is_active": True})
+                self.assertEqual(resp_on.status_code, 200, resp_on.text)
+
+        user_perms_restored = self.client.get("/api/v1/base/userperms", headers=user_headers).json()["data"]
+        self.assertEqual(user_perms_restored, ["system:role:tab:api", "system:user:create"])
+
+    def test_10_dept_parent_change_superuser_only(self):
+        """验证仅超级管理员可修改部门父级，非超级管理员修改 parent_id 返回 403。"""
+        dept_parent = self._create_dept("权限测试父部")
+        dept_target = self._create_dept("权限测试待迁部")
+
+        role_id = self._create_role("dept_editor_role", "仅可编辑部门基本字段")
+        auth_resp = self.client.post(
+            "/api/v1/role/authorized",
+            json={
+                "id": role_id,
+                "menu_ids": [],
+                "api_infos": [{"path": "/api/v1/dept/update", "method": "POST"}],
+            },
+            headers=self.admin_headers,
+        )
+        self.assertEqual(auth_resp.status_code, 200, auth_resp.text)
+
+        self._create_user(
+            username="dept_normal_editor",
+            email="dept_normal_editor@example.com",
+            role_ids=[role_id],
+        )
+        normal_headers = {"token": self._login(self.client, "dept_normal_editor", "User123!@#")}
+
+        # 非超级管理员试图将顶级部门迁移至其他父部门 -> 403
+        r_forbidden_up = self.client.post(
+            "/api/v1/dept/update",
+            json={"id": dept_target, "name": "权限测试待迁部", "parent_id": dept_parent, "order": 0, "desc": ""},
+            headers=normal_headers,
+        )
+        self.assertEqual(r_forbidden_up.status_code, 403, r_forbidden_up.text)
+        self.assertIn("仅超级管理员允许修改父级部门", r_forbidden_up.text)
+
+        # 非超级管理员保持 parent_id=0 不变，仅修改 desc/order -> 200
+        r_normal_fields = self.client.post(
+            "/api/v1/dept/update",
+            json={
+                "id": dept_target,
+                "name": "权限测试待迁部",
+                "parent_id": 0,
+                "order": 2,
+                "desc": "普通用户修改备注",
+            },
+            headers=normal_headers,
+        )
+        self.assertEqual(r_normal_fields.status_code, 200, r_normal_fields.text)
+
+        # 超级管理员将顶级部门移入 dept_parent -> 200 且闭包重建正确
+        r_admin_move = self.client.post(
+            "/api/v1/dept/update",
+            json={
+                "id": dept_target,
+                "name": "权限测试待迁部",
+                "parent_id": dept_parent,
+                "order": 2,
+                "desc": "普通用户修改备注",
+            },
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_admin_move.status_code, 200, r_admin_move.text)
+
+        async def fetch_dept_and_closures() -> tuple[int, set[tuple[int, int, int]]]:
+            async with database.AsyncSessionLocal() as session:
+                dept_obj = await session.scalar(select(Dept).where(Dept.id == dept_target))
+                assert dept_obj is not None
+                closures = (
+                    await session.scalars(select(DeptClosure).where(DeptClosure.descendant == dept_target))
+                ).all()
+                return dept_obj.parent_id, {(c.ancestor, c.descendant, c.level) for c in closures}
+
+        parent_after_move, closures_after_move = self.client.portal.call(fetch_dept_and_closures)
+        self.assertEqual(parent_after_move, dept_parent)
+        self.assertEqual(
+            closures_after_move,
+            {(dept_parent, dept_target, 1), (dept_target, dept_target, 0)},
+        )
+
+        # 非超级管理员试图将子部门改回顶级部门 -> 403
+        r_forbidden_reset = self.client.post(
+            "/api/v1/dept/update",
+            json={
+                "id": dept_target,
+                "name": "权限测试待迁部",
+                "parent_id": 0,
+                "order": 2,
+                "desc": "普通用户修改备注",
+            },
+            headers=normal_headers,
+        )
+        self.assertEqual(r_forbidden_reset.status_code, 403, r_forbidden_reset.text)
+
+        # 超级管理员将子部门改回顶级部门 -> 200
+        r_admin_reset = self.client.post(
+            "/api/v1/dept/update",
+            json={
+                "id": dept_target,
+                "name": "权限测试待迁部",
+                "parent_id": 0,
+                "order": 2,
+                "desc": "普通用户修改备注",
+            },
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_admin_reset.status_code, 200, r_admin_reset.text)
+
+        parent_after_reset, closures_after_reset = self.client.portal.call(fetch_dept_and_closures)
+        self.assertEqual(parent_after_reset, 0)
+        self.assertEqual(closures_after_reset, {(dept_target, dept_target, 0)})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
