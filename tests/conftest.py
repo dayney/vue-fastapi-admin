@@ -32,5 +32,21 @@ def reset_test_database() -> None:
     ensure_test_database_configured()
 
 
+def seed_test_database() -> dict[str, bool]:
+    """显式在测试库上执行幂等种子数据初始化并释放临时连接。"""
+    ensure_test_database_configured()
+    from app.seeds.bootstrap import run_bootstrap
+
+    async def _seed() -> dict[str, bool]:
+        try:
+            return await run_bootstrap()
+        finally:
+            await database.engine.dispose()
+
+    result = asyncio.run(_seed())
+    ensure_test_database_configured()
+    return result
+
+
 # 导入测试模块即刻锁定测试库配置，避免 app 导入阶段持有默认开发库连接池
 ensure_test_database_configured()

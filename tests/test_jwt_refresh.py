@@ -11,7 +11,7 @@ from app.models.admin import User
 from app.schemas.login import JWTPayload
 from app.settings.config import settings
 from app.utils.jwt_utils import create_access_token
-from tests.conftest import reset_test_database
+from tests.conftest import reset_test_database, seed_test_database
 
 
 class TestJwtDualTokenRefresh(unittest.TestCase):
@@ -20,6 +20,7 @@ class TestJwtDualTokenRefresh(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         reset_test_database()
+        seed_test_database()
         cls._client_cm = TestClient(app)
         cls.client = cls._client_cm.__enter__()
 

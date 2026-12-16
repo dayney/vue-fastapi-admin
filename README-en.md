@@ -106,7 +106,13 @@ source .venv/bin/activate  # Linux/Mac
 uv add pyproject.toml
 ```
 
-4. Start the backend service
+4. Run database migrations and initialize default seed data
+```sh
+uv run alembic upgrade head
+uv run python -m app.seeds.bootstrap
+```
+
+5. Start the backend service
 ```sh
 python run.py
 ```
@@ -125,7 +131,13 @@ source venv/bin/activate  # Linux/Mac
 pip install -r requirements.txt
 ```
 
-3. Start the backend service:
+3. Run database migrations and initialize default seed data:
+```sh
+alembic upgrade head
+python -m app.seeds.bootstrap
+```
+
+4. Start the backend service:
 ```sh
 python run.py
 ```
@@ -215,5 +227,3 @@ pnpm dev
 ```
 
 ### Visitors Count
-
-<img align="left" src = "https://profile-counter.glitch.me/vue-fastapi-admin/count.svg" alt="Loading">

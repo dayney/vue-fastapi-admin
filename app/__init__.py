@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from app.core import database
 from app.core.exceptions import SettingNotFound
 from app.core.init_app import (
-    init_data,
     make_middlewares,
     register_exceptions,
     register_routers,
@@ -19,8 +18,7 @@ except ImportError:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """管理应用生命周期：启动时幂等初始化基础数据，关闭时释放数据库连接池。"""
-    await init_data()
+    """管理应用生命周期：启动时保持数据库只读不写入种子数据，关闭时释放数据库连接池。"""
     yield
     await database.engine.dispose()
 

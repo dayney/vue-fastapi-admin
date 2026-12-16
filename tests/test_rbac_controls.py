@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from app import app
 from app.core import database
 from app.models.admin import AuditLog, Dept, DeptClosure, Role
-from tests.conftest import reset_test_database
+from tests.conftest import reset_test_database, seed_test_database
 
 
 def _flatten_nodes(tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -36,6 +36,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         reset_test_database()
+        seed_test_database()
         cls._client_cm = TestClient(app)
         cls.client = cls._client_cm.__enter__()
         cls.admin_token = cls._login(cls.client, "admin", "123456")

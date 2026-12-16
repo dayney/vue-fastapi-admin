@@ -76,3 +76,7 @@ migrate: ## 生成 Alembic 数据库迁移文件 (用法: make migrate m="描述
 .PHONY: upgrade
 upgrade: ## 应用 Alembic 数据库迁移
 	uv run alembic upgrade head
+
+.PHONY: seed
+seed: ## 幂等初始化默认超管、菜单、API 与角色种子数据
+	uv run python -m app.seeds.bootstrap

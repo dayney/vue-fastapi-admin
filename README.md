@@ -106,7 +106,13 @@ source .venv/bin/activate  # Linux/Mac
 uv add pyproject.toml
 ```
 
-4. 启动服务
+4. 初始化数据库结构与默认种子数据
+```sh
+uv run alembic upgrade head
+uv run python -m app.seeds.bootstrap
+```
+
+5. 启动服务
 ```sh
 python run.py
 ```
@@ -129,12 +135,33 @@ source venv/bin/activate  # Linux/Mac
 pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-4. 启动服务
+4. 初始化数据库结构与默认种子数据
+```sh
+alembic upgrade head
+python -m app.seeds.bootstrap
+```
+
+5. 启动服务
 ```sh
 python run.py
 ```
 
 服务现在应该正在运行，访问 http://localhost:9999/docs 查看API文档
+
+##### 种子数据初始化说明与 CLI 实测
+应用启动（`lifespan`）保持数据库只读，不再自动写入初始数据；首次建库后需显式执行一次种子引导命令（也可使用 `make seed`）：
+
+```sh
+uv run python -m app.seeds.bootstrap
+```
+
+- **幂等与并发安全**：内部通过 PostgreSQL 事务级咨询锁（`pg_advisory_xact_lock`）串行化引导流程，并采用整表判空门禁——仅在 `user` / `menu` / `api` / `role` 表为空时写入默认超级管理员、系统菜单与按钮/页签控件、接口权限和默认角色；已有数据时自动跳过，避免并发启动竞态或已删除菜单在重启后被重新插回。
+- **CLI 实测输出示例**（数据库已存在数据时重复执行）：
+
+```sh
+$ uv run python -m app.seeds.bootstrap
+2026-12-16 17:06:37.714 | INFO     | __main__:_run_cli:121 - 种子数据引导完成 -> 超级管理员: 已存在，跳过，系统菜单与控件: 已存在，跳过，接口权限: 已存在，跳过，默认角色: 已存在，跳过
+```
 
 #### 前端
 启动项目需要以下环境：
@@ -219,26 +246,4 @@ pnpm dev
             └── workbench  // 工作台页面
 ```
 
-### 进群交流
-进群的条件是给项目一个star，小小的star是作者维护下去的动力。
 
-你可以在群里提出任何疑问，我会尽快回复答疑。
-
-<img width="300" src="https://github.com/mizhexiaoxiao/vue-fastapi-admin/blob/main/deploy/sample-picture/group.jpg">
-
-## 打赏
-如果项目有帮助到你，可以请作者喝杯咖啡~
-
-<div style="display: flex">
-    <img src="https://github.com/mizhexiaoxiao/vue-fastapi-admin/blob/main/deploy/sample-picture/1.jpg" width="300">
-    <img src="https://github.com/mizhexiaoxiao/vue-fastapi-admin/blob/main/deploy/sample-picture/2.jpg" width="300">
-</div>
-
-## 定制开发
-如果有基于该项目的定制需求或其他合作，请添加下方微信，备注来意
-
-<img width="300" src="https://github.com/mizhexiaoxiao/vue-fastapi-admin/blob/main/deploy/sample-picture/3.jpg">
-
-### Visitors Count
-
-<img align="left" src = "https://profile-counter.glitch.me/vue-fastapi-admin/count.svg" alt="Loading">
