@@ -32,8 +32,18 @@ dev = [
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "I"]
+select = ["E", "F", "I", "ASYNC", "TID"]
 ignore = [
     "F403",
     "F405",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"alembic/env.py" = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"logging".msg = "禁止直接使用标准库 logging，请统一使用 from app.log import logger（Loguru）。"
+"requests".msg = "禁止在异步后端使用阻塞式 requests，请统一使用 httpx.AsyncClient。"
+"sqlalchemy.create_engine".msg = "禁止同步数据库引擎，请使用 app.core.database 提供的异步 AsyncSession。"
+"sqlalchemy.orm.Session".msg = "禁止同步 Session，请使用 sqlalchemy.ext.asyncio.AsyncSession。"
+"sqlalchemy.orm.sessionmaker".msg = "禁止同步 sessionmaker，请使用 async_sessionmaker。"

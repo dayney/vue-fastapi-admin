@@ -1,4 +1,3 @@
-import logging
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, Query
@@ -12,8 +11,6 @@ from app.models.admin import Dept, User
 from app.models.base import orm_to_dict
 from app.schemas.base import Fail, Success, SuccessExtra
 from app.schemas.users import UserCreate, UserUpdate
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter()
 

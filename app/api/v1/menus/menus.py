@@ -1,4 +1,3 @@
-import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,8 +10,6 @@ from app.models.admin import Menu
 from app.models.base import orm_to_dict
 from app.schemas.base import Fail, Success, SuccessExtra
 from app.schemas.menus import MenuCreate, MenuType, MenuUpdate
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter()
 

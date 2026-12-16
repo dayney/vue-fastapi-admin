@@ -1,5 +1,3 @@
-import logging
-
 from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +10,6 @@ from app.models.base import orm_to_dict
 from app.schemas.base import Success, SuccessExtra
 from app.schemas.roles import RoleCreate, RoleUpdate, RoleUpdateMenusApis
 
-logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
