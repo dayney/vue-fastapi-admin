@@ -8,11 +8,12 @@
 
 [English](./README-en.md) | 简体中文
 
-基于 FastAPI + Vue3 + Naive UI 的现代化前后端分离开发平台，融合了 RBAC 权限管理、动态路由和 JWT 鉴权，助力中小型应用快速搭建，也可用于学习参考。
+基于 FastAPI + Vue 3.5 + TypeScript + Element Plus + Tailwind CSS v4 的现代化前后端分离开发平台，融合了 RBAC 权限管理、动态路由和双 Token 无感刷新鉴权，助力中小型应用快速搭建，也可用于学习参考。
 
 ### 特性
-- **最流行技术栈**：基于 Python 3.11 和 FastAPI 高性能异步框架，结合 Vue3 和 Vite 等前沿技术进行开发，同时使用高效的 npm 包管理器 pnpm。
-- **代码规范**：项目内置丰富的规范插件，确保代码质量和一致性，有效提高团队协作效率。
+- **最新现代技术栈**：后端基于 Python 3.11 + FastAPI 高性能异步框架；前端采用 Vue 3.5 + TypeScript 6 + Vite 8 (Rolldown) + Element Plus 2.14 + Tailwind CSS v4 + Pinia 4 + Vue Router 5 + Vue I18n 11 + Vitest 5，并使用 pnpm 管理依赖。
+- **Design Token 三层硬门禁**：全站色彩与字号统一收口于 `web/src/styles/tokens.css`，通过 Tailwind `@theme` 禁用默认色板字号与 `check:tokens` 静态扫描卡口，强制浅/暗双模式与品牌主色一致性。
+- **100% 中英文双语热切换**：覆盖全部菜单、组件与系统管理页面文案，与 Element Plus 语言包响应式联动，无需整页刷新即可热切换语言。
 - **动态路由**：后端动态路由，结合 RBAC（Role-Based Access Control）权限模型，提供精细的菜单路由控制。
 - **JWT鉴权**：使用 JSON Web Token（JWT）进行身份验证和授权，增强应用的安全性。
 - **细粒度权限控制**：实现按钮和接口级别的权限控制，确保不同用户或角色在界面操作和接口访问时具有不同的权限限制。
@@ -165,22 +166,32 @@ $ uv run python -m app.seeds.bootstrap
 
 #### 前端
 启动项目需要以下环境：
-- node v18.8.0+
+- Node.js `>= 22.12.0`
+- pnpm `>= 10.0.0`
 
 1. 进入前端目录
 ```sh
 cd web
 ```
 
-2. 安装依赖(建议使用pnpm: https://pnpm.io/zh/installation)
+2. 安装依赖
 ```sh
-npm i -g pnpm # 已安装可忽略
-pnpm i # 或者 npm i
+corepack enable # 或 npm i -g pnpm
+pnpm install
 ```
 
-3. 启动
+3. 启动开发服务器
 ```sh
 pnpm dev
+```
+
+4. 质量门禁与构建校验
+```sh
+pnpm check:tokens  # Design Token 硬门禁扫描（禁止页面内硬编码色值与字号）
+pnpm typecheck     # vue-tsc 严格模板类型检查
+pnpm lint          # ESLint 10 + Design Token 门禁
+pnpm test          # Vitest 5 单元测试
+pnpm build         # 门禁 + 类型检查 + Vite 8 生产构建
 ```
 
 ### 目录说明
@@ -204,46 +215,24 @@ pnpm dev
 ├── deploy                // 部署相关目录
 │   └── sample-picture    // 示例图片目录
 └── web                   // 前端网页目录
-    ├── build             // 构建脚本和配置目录
-    │   ├── config        // 构建配置
-    │   ├── plugin        // 构建插件
-    │   └── script        // 构建脚本
     ├── public            // 公共资源目录
     │   └── resource      // 公共资源文件
-    ├── settings          // 前端项目配置
-    └── src               // 源代码目录
-        ├── api           // API接口定义
-        ├── assets        // 静态资源目录
-        │   ├── images    // 图片资源
-        │   ├── js        // JavaScript文件
-        │   └── svg       // SVG矢量图文件
-        ├── components    // 组件目录
-        │   ├── common    // 通用组件
-        │   ├── icon      // 图标组件
-        │   ├── page      // 页面组件
-        │   ├── query-bar // 查询栏组件
-        │   └── table     // 表格组件
-        ├── composables   // 可组合式功能块
-        ├── directives    // 指令目录
-        ├── layout        // 布局目录
-        │   └── components // 布局组件
-        ├── router        // 路由目录
-        │   ├── guard     // 路由守卫
-        │   └── routes    // 路由定义
-        ├── store         // 状态管理(pinia)
-        │   └── modules   // 状态模块
-        ├── styles        // 样式文件目录
-        ├── utils         // 工具类目录
-        │   ├── auth      // 认证相关工具
-        │   ├── common    // 通用工具
-        │   ├── http      // 封装axios
-        │   └── storage   // 封装localStorage和sessionStorage
-        └── views         // 视图/页面目录
-            ├── error-page // 错误页面
-            ├── login      // 登录页面
-            ├── profile    // 个人资料页面
-            ├── system     // 系统管理页面
-            └── workbench  // 工作台页面
+    ├── scripts           // 工程校验脚本（Design Token 门禁）
+    ├── tests             // Vitest 单元测试
+    └── src               // TypeScript + Vue 源代码目录
+        ├── api           // 分领域强类型 API 与 401 单飞刷新拦截器
+        ├── assets        // 静态资源目录（图片、SVG、预设图标）
+        ├── components    // 公共组件（crud / form / icon / page）
+        ├── composables   // 组合式逻辑（useCrud / usePermission）
+        ├── directives    // 自定义指令（v-permission）
+        ├── i18n          // Vue I18n 11 全量双语词条与 Element Plus Locale 映射
+        ├── layout        // 响应式布局外壳（侧栏、顶栏、多页签、KeepAlive）
+        ├── router        // Vue Router 5 动态路由与三段守卫
+        ├── stores        // Pinia 4 Setup Stores
+        ├── styles        // Design Token 单一真相源（tokens.css / main.css）
+        ├── types         // 全局与业务领域 TS 类型声明
+        ├── utils         // 工具集（storage / auth / feedback / format）
+        └── views         // 视图/页面目录（login / workbench / profile / system / error-page）
 ```
 
 

@@ -8,11 +8,12 @@
 
 English | [简体中文](./README.md)
 
-vue-fastapi-admin is a modern front-end and back-end separation development platform that combines FastAPI, Vue3, and Naive UI. It incorporates RBAC (Role-Based Access Control) management, dynamic routing, and JWT (JSON Web Token) authentication, making it ideal for rapid development of small to medium-sized applications and also serves as a valuable learning resource.
+vue-fastapi-admin is a modern front-end and back-end separation development platform built with FastAPI, Vue 3.5, TypeScript, Element Plus, and Tailwind CSS v4. It incorporates RBAC (Role-Based Access Control) management, dynamic routing, and dual-token silent refresh authentication.
 
 ### Features
-- **Popular Tech Stack**: The backend is developed with the high-performance asynchronous framework FastAPI using Python 3.11, while the front-end is powered by cutting-edge technologies such as Vue3 and Vite, complemented by the efficient package manager, pnpm.
-- **Code Standards**: The project is equipped with various plugins for code standardization and quality control, ensuring consistency and enhancing team collaboration efficiency.
+- **Modern Tech Stack**: The backend uses Python 3.11 and FastAPI; the frontend adopts Vue 3.5, TypeScript 6, Vite 8 (Rolldown), Element Plus 2.14, Tailwind CSS v4, Pinia 4, Vue Router 5, Vue I18n 11, and Vitest 5, managed with pnpm.
+- **Design Token Gate**: All colors and typography sizes are centralized in `web/src/styles/tokens.css`, enforced by Tailwind `@theme` restrictions and the `check:tokens` static scanner for consistent light/dark theming.
+- **100% Bilingual i18n Hot-Switching**: Full Chinese and English translations synchronized with Element Plus locales without page reloads.
 - **Dynamic Routing**: Backend dynamic routing combined with the RBAC model allows for fine-grained control of menus and routing.
 - **JWT Authentication**: User identity verification and authorization are handled through JWT, enhancing the application's security.
 - **Granular Permission Control**: Implements detailed permission management including button and interface level controls, ensuring different roles and users have appropriate permissions.
@@ -144,23 +145,33 @@ python run.py
 The backend service is now running, and you can visit http://localhost:9999/docs to view the API documentation.
 
 #### Frontend
-The frontend project requires a Node.js environment (recommended version 18.8.0 or higher).
-- node v18.8.0+
+The frontend project requires:
+- Node.js `>= 22.12.0`
+- pnpm `>= 10.0.0`
 
 1. Navigate to the frontend project directory:
 ```sh
 cd web
 ```
 
-2. Install project dependencies (pnpm is recommended: https://pnpm.io/zh/installation)
+2. Install project dependencies:
 ```sh
-npm i -g pnpm # If pnpm is already installed, skip this step
-pnpm i # Or use npm i
+corepack enable # or npm i -g pnpm
+pnpm install
 ```
 
 3. Start the frontend development server:
 ```sh
 pnpm dev
+```
+
+4. Quality checks and production build:
+```sh
+pnpm check:tokens  # Design Token gate check (blocks hardcoded colors/font-sizes)
+pnpm typecheck     # vue-tsc strict template type check
+pnpm lint          # ESLint 10 + Design Token gate
+pnpm test          # Vitest 5 unit tests
+pnpm build         # Token gate + typecheck + Vite 8 production build
 ```
 
 ### Directory Structure Explanation
@@ -184,46 +195,24 @@ pnpm dev
 ├── deploy                // Deployment related directory
 │   └── sample-picture    // Sample picture directory
 └── web                   // Front-end web directory
-    ├── build             // Build scripts and configuration directory
-    │   ├── config        // Build configurations
-    │   ├── plugin        // Build plugins
-    │   └── script        // Build scripts
     ├── public            // Public resources directory
     │   └── resource      // Public resource files
-    ├── settings          // Front-end project settings
-    └── src               // Source code directory
-        ├── api           // API interface definitions
-        ├── assets        // Static resources directory
-        │   ├── images    // Image resources
-        │   ├── js        // JavaScript files
-        │   └── svg       // SVG vector files
-        ├── components    // Components directory
-        │   ├── common    // Common components
-        │   ├── icon      // Icon components
-        │   ├── page      // Page components
-        │   ├── query-bar // Query bar components
-        │   └── table     // Table components
-        ├── composables   // Composable functionalities
-        ├── directives    // Directives directory
-        ├── layout        // Layout directory
-        │   └── components // Layout components
-        ├── router        // Routing directory
-        │   ├── guard     // Route guards
-        │   └── routes    // Route definitions
-        ├── store         // State management (pinia)
-        │   └── modules   // State modules
-        ├── styles        // Style files directory
-        ├── utils         // Utilities directory
-        │   ├── auth      // Authentication related utilities
-        │   ├── common    // Common utilities
-        │   ├── http      // Encapsulated axios
-        │   └── storage   // Encapsulated localStorage and sessionStorage
-        └── views         // Views/Pages directory
-            ├── error-page // Error pages
-            ├── login      // Login page
-            ├── profile    // Profile page
-            ├── system     // System management page
-            └── workbench  // Workbench page
+    ├── scripts           // Engineering check scripts (Design Token gate)
+    ├── tests             // Vitest unit tests
+    └── src               // TypeScript + Vue source directory
+        ├── api           // Domain-split typed APIs & 401 single-flight refresh interceptor
+        ├── assets        // Static assets (images, SVGs, preset icon list)
+        ├── components    // Reusable components (crud / form / icon / page)
+        ├── composables   // Composables (useCrud / usePermission)
+        ├── directives    // Custom directives (v-permission)
+        ├── i18n          // Vue I18n 11 locales & Element Plus locale mapping
+        ├── layout        // Responsive app shell (sidebar, header, tags, KeepAlive)
+        ├── router        // Vue Router 5 dynamic routes & guards
+        ├── stores        // Pinia 4 Setup Stores
+        ├── styles        // Design Token SSOT (tokens.css / main.css)
+        ├── types         // Global and domain TypeScript definitions
+        ├── utils         // Utilities (storage / auth / feedback / format)
+        └── views         // Page views (login / workbench / profile / system / error-page)
 ```
 
 ### Visitors Count

@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@import "element-plus/theme-chalk/dark/css-vars.css";
+@import "nprogress/nprogress.css";
+@import "./tokens.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * 第 1 层门禁：清空 Tailwind 默认调色板与字号，仅暴露绑定 CSS 变量的语义 Token 类
+ */
+@theme {
+  --color-*: initial;
+  --text-*: initial;
+
+  /* 语义品牌与状态色 */
+  --color-primary: var(--el-color-primary);
+  --color-primary-soft: var(--app-color-primary-soft);
+  --color-success: var(--el-color-success);
+  --color-success-soft: var(--app-color-success-soft);
+  --color-warning: var(--el-color-warning);
+  --color-warning-soft: var(--app-color-warning-soft);
+  --color-danger: var(--el-color-danger);
+  --color-danger-soft: var(--app-color-danger-soft);
+  --color-info: var(--el-color-info);
+  --color-info-soft: var(--app-color-info-soft);
+
+  /* 语义表面与背景色 */
+  --color-canvas: var(--app-bg-canvas);
+  --color-surface: var(--app-bg-surface);
+  --color-subtle: var(--app-bg-subtle);
+  --color-elevated: var(--app-bg-elevated);
+
+  /* 语义边框与文字色 */
+  --color-default: var(--app-border-default);
+  --color-border-subtle: var(--app-border-subtle);
+  --color-fg: var(--app-text-primary);
+  --color-fg-secondary: var(--app-text-secondary);
+  --color-fg-muted: var(--app-text-muted);
+  --color-fg-inverse: var(--app-text-inverse);
+
+  /* 语义排版字号 */
+  --text-caption: var(--app-font-size-caption);
+  --text-body: var(--app-font-size-body);
+  --text-subtitle: var(--app-font-size-subtitle);
+  --text-title: var(--app-font-size-title);
+  --text-heading: var(--app-font-size-heading);
+  --text-display: var(--app-font-size-display);
+  --text-hero: var(--app-font-size-hero);
+
+  /* 语义阴影 */
+  --shadow-card: var(--app-shadow-card);
+  --shadow-elevated: var(--app-shadow-elevated);
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--app-bg-canvas);
+    color: var(--app-text-primary);
+    font-size: var(--app-font-size-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    border-color: var(--app-border-default);
+  }
+}
+
+/* 页面切换过渡动画 */
+.fade-slide-enter-active,
+.fade-slide-leave-active {
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.fade-slide-enter-from {
+  opacity: 0;
+  transform: translateX(-12px);
+}
+
+.fade-slide-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+
+/* 统一极简滚动条 */
+.app-scroll {
+  overflow: auto;
+}
+
+.app-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.app-scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+}
+
+.app-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: var(--app-scrollbar-thumb);
+}
+
+.app-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--el-color-primary);
+}
+
+/* NProgress 顶部进度条与主题主色绑定 */
+#nprogress .bar {
+  background: linear-gradient(90deg, var(--el-color-primary-light-3), var(--el-color-primary)) !important;
+  height: 3px !important;
+}
+
+#nprogress .peg {
+  box-shadow: 0 0 12px var(--el-color-primary), 0 0 6px var(--el-color-primary) !important;
+}

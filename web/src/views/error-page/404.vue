@@ -1,18 +1,12 @@
 <template>
-  <AppPage>
-    <n-result m-auto status="404">
-      <template #icon>
-        <icon-custom-not-found text-400px text-primary></icon-custom-not-found>
-      </template>
-      <template #footer>
-        <n-button type="primary" @click="replace('/')">{{
-          $t('views.errors.text_back_to_home')
-        }}</n-button>
-      </template>
-    </n-result>
-  </AppPage>
+  <ErrorPageView
+    status-code="404"
+    icon="custom:not-found"
+    title-key="views.errors.title404"
+    desc-key="views.errors.desc404"
+  />
 </template>
 
-<script setup>
-const { replace } = useRouter()
+<script setup lang="ts">
+import ErrorPageView from './ErrorPageView.vue'
 </script>

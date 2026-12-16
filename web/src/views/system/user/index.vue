@@ -1,490 +1,478 @@
-<script setup>
-import { h, onMounted, ref } from 'vue'
-import {
-  NButton,
-  NCheckbox,
-  NCheckboxGroup,
-  NForm,
-  NFormItem,
-  NImage,
-  NInput,
-  NSpace,
-  NSwitch,
-  NTag,
-  NPopconfirm,
-  NLayout,
-  NLayoutSider,
-  NLayoutContent,
-  NTreeSelect,
-} from 'naive-ui'
+<template>
+  <PageContainer :title="t('views.user.title')">
+    <template #action>
+      <el-button
+        v-permission="'system:user:create'"
+        type="primary"
+        @click="handleOpenAdd()"
+      >
+        <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
+        {{ t('views.user.createUser') }}
+      </el-button>
+    </template>
 
-import CommonPage from '@/components/page/CommonPage.vue'
-import QueryBarItem from '@/components/query-bar/QueryBarItem.vue'
-import CrudModal from '@/components/table/CrudModal.vue'
-import CrudTable from '@/components/table/CrudTable.vue'
+    <div class="flex flex-col gap-4 lg:flex-row">
+      <!-- 左侧部门筛选树 -->
+      <aside
+        class="shrink-0 rounded-xl border border-default bg-surface p-4 shadow-card transition-all lg:w-64"
+      >
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-subtitle font-semibold text-fg">{{ t('views.user.deptList') }}</h2>
+          <el-button
+            v-if="selectedDeptId !== undefined"
+            type="primary"
+            link
+            @click="clearDeptFilter"
+          >
+            {{ t('views.user.allDepts') }}
+          </el-button>
+        </div>
 
-import { formatDate, renderIcon } from '@/utils'
-import { useCRUD, usePermission } from '@/composables'
-// import { loginTypeMap, loginTypeOptions } from '@/constant/data'
-import api from '@/api'
-import TheIcon from '@/components/icon/TheIcon.vue'
-import { useUserStore } from '@/store'
+        <el-input
+          v-model="deptFilterText"
+          clearable
+          :placeholder="t('views.user.deptSearchPlaceholder')"
+          class="mb-3"
+        >
+          <template #prefix>
+            <AppIcon icon="mdi:magnify" size="sm" class="text-fg-muted" />
+          </template>
+        </el-input>
+
+        <el-tree
+          ref="deptTreeRef"
+          :data="deptOptions"
+          node-key="id"
+          :props="{ label: 'name', children: 'children' }"
+          :filter-node-method="filterDeptNode"
+          default-expand-all
+          highlight-current
+          :expand-on-click-node="false"
+          @node-click="handleDeptNodeClick"
+        />
+      </aside>
+
+      <!-- 右侧用户列表 -->
+      <div class="min-w-0 flex-1">
+        <CrudTable
+          ref="tableRef"
+          v-model:query-items="queryItems"
+          :extra-params="extraParams"
+          :get-data="userApi.getList"
+        >
+          <template #queryBar>
+            <el-input
+              v-model="queryItems.username"
+              clearable
+              class="w-48!"
+              :placeholder="t('views.user.usernamePlaceholder')"
+            />
+            <el-input
+              v-model="queryItems.email"
+              clearable
+              class="w-48!"
+              :placeholder="t('views.user.emailPlaceholder')"
+            />
+          </template>
+
+          <el-table-column prop="username" :label="t('views.user.username')" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="email" :label="t('views.user.email')" min-width="160" show-overflow-tooltip />
+          <el-table-column :label="t('views.user.roles')" min-width="150">
+            <template #default="{ row }">
+              <div class="flex flex-wrap gap-1">
+                <el-tag
+                  v-for="role in row.roles"
+                  :key="role.id"
+                  type="primary"
+                  size="small"
+                  effect="light"
+                >
+                  {{ role.name }}
+                </el-tag>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('views.user.dept')" min-width="110" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ row.dept?.name || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('views.user.isSuperuser')" width="95" align="center">
+            <template #default="{ row }">
+              <el-tag :type="row.is_superuser ? 'warning' : 'info'" size="small">
+                {{ row.is_superuser ? t('common.yes') : t('common.no') }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('views.user.lastLogin')" min-width="160" align="center">
+            <template #default="{ row }">
+              {{ formatDateTime(row.last_login) }}
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('views.user.disabled')" width="85" align="center">
+            <template #default="{ row }">
+              <el-switch
+                :model-value="row.is_active"
+                :active-value="false"
+                :inactive-value="true"
+                :loading="togglingUserId === row.id"
+                :disabled="!hasPerm('system:user:update')"
+                @change="handleToggleDisable(row as UserItem)"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('common.actions')" width="210" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="hasPerm('system:user:update')"
+                type="primary"
+                link
+                @click="handleOpenEdit(row as UserItem)"
+              >
+                {{ t('common.edit') }}
+              </el-button>
+              <el-popconfirm
+                v-if="hasPerm('system:user:delete')"
+                :title="t('common.deleteConfirm')"
+                @confirm="handleDelete({ user_id: row.id })"
+              >
+                <template #reference>
+                  <el-button type="danger" link>
+                    {{ t('common.delete') }}
+                  </el-button>
+                </template>
+              </el-popconfirm>
+              <el-popconfirm
+                v-if="!row.is_superuser && hasPerm('system:user:reset_password')"
+                :title="t('views.user.resetPasswordConfirm')"
+                @confirm="handleResetPassword(row.id)"
+              >
+                <template #reference>
+                  <el-button type="warning" link>
+                    {{ t('views.user.resetPassword') }}
+                  </el-button>
+                </template>
+              </el-popconfirm>
+            </template>
+          </el-table-column>
+        </CrudTable>
+      </div>
+    </div>
+
+    <CrudDialog
+      v-model:visible="modalVisible"
+      :title="modalTitle"
+      :loading="modalLoading"
+      @save="handleSave()"
+    >
+      <el-form
+        :ref="bindModalFormRef"
+        :model="modalForm"
+        :rules="formRules"
+        label-width="105px"
+      >
+        <el-form-item :label="t('views.user.username')" prop="username">
+          <el-input v-model="modalForm.username" clearable :placeholder="t('views.user.usernamePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="t('views.user.email')" prop="email">
+          <el-input v-model="modalForm.email" clearable :placeholder="t('views.user.emailPlaceholder')" />
+        </el-form-item>
+        <el-form-item v-if="modalAction === 'add'" :label="t('views.user.password')" prop="password">
+          <el-input
+            v-model="modalForm.password"
+            type="password"
+            show-password
+            clearable
+            :placeholder="t('views.user.passwordPlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item v-if="modalAction === 'add'" :label="t('views.user.confirmPassword')" prop="confirmPassword">
+          <el-input
+            v-model="modalForm.confirmPassword"
+            type="password"
+            show-password
+            clearable
+            :placeholder="t('views.user.confirmPasswordPlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.user.roles')" prop="role_ids">
+          <el-checkbox-group
+            :model-value="modalForm.role_ids"
+            class="flex flex-wrap gap-2"
+            @update:model-value="(val) => (modalForm.role_ids = val.map(Number))"
+          >
+            <el-checkbox
+              v-for="role in roleOptions"
+              :key="role.id"
+              :value="role.id"
+            >
+              {{ role.name }}
+            </el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item :label="t('views.user.isSuperuser')" prop="is_superuser">
+          <el-switch
+            :model-value="modalForm.is_superuser"
+            @change="(val) => (modalForm.is_superuser = Boolean(val))"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.user.disabled')" prop="is_active">
+          <el-switch
+            :model-value="modalForm.is_active"
+            :active-value="false"
+            :inactive-value="true"
+            @change="(val) => (modalForm.is_active = Boolean(val))"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.user.dept')" prop="dept_id">
+          <AppTreeSelect
+            v-model="modalForm.dept_id"
+            :data="deptOptions"
+            clearable
+            :placeholder="t('views.user.selectDept')"
+          />
+        </el-form-item>
+      </el-form>
+    </CrudDialog>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import type { ElTree, FormRules } from 'element-plus'
+import type { TreeNodeData } from 'element-plus/es/components/tree/src/tree.type'
+import { useI18n } from 'vue-i18n'
+import { deptApi, roleApi, userApi } from '@/api'
+import CrudDialog from '@/components/crud/CrudDialog.vue'
+import CrudTable from '@/components/crud/CrudTable.vue'
+import AppTreeSelect from '@/components/form/AppTreeSelect.vue'
+import AppIcon from '@/components/icon/AppIcon.vue'
+import PageContainer from '@/components/page/PageContainer.vue'
+import { useCrud } from '@/composables/useCrud'
+import { usePermission } from '@/composables/usePermission'
+import { useUserStore } from '@/stores'
+import type { CrudTableExpose } from '@/types/crud'
+import type {
+  DeptItem,
+  RoleItem,
+  UserCreatePayload,
+  UserItem,
+  UserQuery,
+  UserUpdatePayload,
+} from '@/types/system'
+import { feedback } from '@/utils/feedback'
+import { formatDateTime } from '@/utils/format'
 
 defineOptions({ name: '用户管理' })
 
-const $table = ref(null)
-const queryItems = ref({})
-const { hasPerm } = usePermission()
+interface UserFormModel {
+  id?: number
+  username: string
+  email: string
+  password: string
+  confirmPassword: string
+  is_active: boolean
+  is_superuser: boolean
+  role_ids: number[]
+  dept_id: number | undefined
+}
 
+const EMAIL_RE = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
+
+const { t } = useI18n()
+const { hasPerm } = usePermission()
+const userStore = useUserStore()
+
+const tableRef = ref<CrudTableExpose<UserItem> | null>(null)
+const deptTreeRef = ref<InstanceType<typeof ElTree> | null>(null)
+const queryItems = ref<UserQuery>({})
+const selectedDeptId = ref<number | undefined>(undefined)
+const deptFilterText = ref('')
+const togglingUserId = ref<number | null>(null)
+
+const roleOptions = ref<RoleItem[]>([])
+const deptOptions = ref<DeptItem[]>([])
+
+const extraParams = computed(() => ({
+  dept_id: selectedDeptId.value,
+}))
+
+// ⚠️ [Bug Fix] 原逻辑点击部门树直接覆写 tableData 破坏分页，且 role_ids 表单校验键名写错成 roles
+// 修复：部门点击改为驱动 extraParams.dept_id 走统一分页查询，表单校验规则对齐 prop="role_ids"
 const {
   modalVisible,
-  modalTitle,
   modalAction,
+  modalTitle,
   modalLoading,
-  handleSave,
   modalForm,
-  modalFormRef,
-  handleEdit,
-  handleDelete,
+  bindModalFormRef,
   handleAdd,
-} = useCRUD({
-  name: '用户',
-  initForm: {},
-  doCreate: api.createUser,
-  doUpdate: api.updateUser,
-  doDelete: api.deleteUser,
-  refresh: () => $table.value?.handleSearch(),
+  handleEdit,
+  handleSave,
+  handleDelete,
+} = useCrud<UserFormModel, UserCreatePayload, UserUpdatePayload, { user_id: number }>({
+  name: () => t('views.user.entityName'),
+  initForm: () => ({
+    username: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    is_active: true,
+    is_superuser: false,
+    role_ids: [],
+    dept_id: selectedDeptId.value,
+  }),
+  doCreate: (form) =>
+    userApi.create({
+      username: form.username.trim(),
+      email: form.email.trim(),
+      password: form.password,
+      is_active: form.is_active,
+      is_superuser: form.is_superuser,
+      role_ids: form.role_ids,
+      dept_id: form.dept_id ?? 0,
+    }),
+  doUpdate: (form) =>
+    userApi.update({
+      id: form.id!,
+      username: form.username.trim(),
+      email: form.email.trim(),
+      is_active: form.is_active,
+      is_superuser: form.is_superuser,
+      role_ids: form.role_ids,
+      dept_id: form.dept_id ?? 0,
+    }),
+  doDelete: userApi.delete,
+  refresh: () => tableRef.value?.handleSearch(),
 })
 
-const roleOption = ref([])
-const deptOption = ref([])
-
-onMounted(() => {
-  $table.value?.handleSearch()
-  api.getRoleList({ page: 1, page_size: 9999 }).then((res) => (roleOption.value = res.data))
-  api.getDepts().then((res) => (deptOption.value = res.data))
-})
-
-const columns = [
-  {
-    title: '名称',
-    key: 'username',
-    width: 60,
-    align: 'center',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '邮箱',
-    key: 'email',
-    width: 60,
-    align: 'center',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '用户角色',
-    key: 'role',
-    width: 60,
-    align: 'center',
-    render(row) {
-      const roles = row.roles ?? []
-      const group = []
-      for (let i = 0; i < roles.length; i++)
-        group.push(
-          h(NTag, { type: 'info', style: { margin: '2px 3px' } }, { default: () => roles[i].name })
-        )
-      return h('span', group)
-    },
-  },
-  {
-    title: '部门',
-    key: 'dept.name',
-    align: 'center',
-    width: 40,
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '超级用户',
-    key: 'is_superuser',
-    align: 'center',
-    width: 40,
-    render(row) {
-      return h(
-        NTag,
-        { type: 'info', style: { margin: '2px 3px' } },
-        { default: () => (row.is_superuser ? '是' : '否') }
-      )
-    },
-  },
-  {
-    title: '上次登录时间',
-    key: 'last_login',
-    align: 'center',
-    width: 80,
-    ellipsis: { tooltip: true },
-    render(row) {
-      return h(
-        NButton,
-        { size: 'small', type: 'text', ghost: true },
-        {
-          default: () => (row.last_login !== null ? formatDate(row.last_login) : null),
-          icon: renderIcon('mdi:update', { size: 16 }),
-        }
-      )
-    },
-  },
-  {
-    title: '禁用',
-    key: 'is_active',
-    width: 50,
-    align: 'center',
-    render(row) {
-      return h(NSwitch, {
-        size: 'small',
-        rubberBand: false,
-        value: row.is_active,
-        loading: !!row.publishing,
-        checkedValue: false,
-        uncheckedValue: true,
-        onUpdateValue: () => handleUpdateDisable(row),
-      })
-    },
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 80,
-    align: 'center',
-    fixed: 'right',
-    render(row) {
-      return [
-        hasPerm('system:user:update') &&
-          h(
-            NButton,
-            {
-              size: 'small',
-              type: 'primary',
-              style: 'margin-right: 8px;',
-              onClick: () => {
-                handleEdit(row)
-                modalForm.value.dept_id = row.dept?.id
-                modalForm.value.role_ids = row.roles.map((e) => (e = e.id))
-                delete modalForm.value.dept
-              },
-            },
-            {
-              default: () => '编辑',
-              icon: renderIcon('material-symbols:edit', { size: 16 }),
-            }
-          ),
-        hasPerm('system:user:delete') &&
-          h(
-            NPopconfirm,
-            {
-              onPositiveClick: () => handleDelete({ user_id: row.id }, false),
-              onNegativeClick: () => {},
-            },
-            {
-              trigger: () =>
-                h(
-                  NButton,
-                  {
-                    size: 'small',
-                    type: 'error',
-                    style: 'margin-right: 8px;',
-                  },
-                  {
-                    default: () => '删除',
-                    icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
-                  }
-                ),
-              default: () => h('div', {}, '确定删除该用户吗?'),
-            }
-          ),
-        !row.is_superuser &&
-          hasPerm('system:user:reset_password') &&
-          h(
-            NPopconfirm,
-            {
-              onPositiveClick: async () => {
-                try {
-                  const res = await api.resetPassword({ user_id: row.id })
-                  $message.success(res.msg || '密码已成功重置为123456')
-                  await $table.value?.handleSearch()
-                } catch (error) {
-                  $message.error('重置密码失败: ' + error.message)
-                }
-              },
-              onNegativeClick: () => {},
-            },
-            {
-              trigger: () =>
-                h(
-                  NButton,
-                  {
-                    size: 'small',
-                    type: 'warning',
-                    style: 'margin-right: 8px;',
-                  },
-                  {
-                    default: () => '重置密码',
-                    icon: renderIcon('material-symbols:lock-reset', { size: 16 }),
-                  }
-                ),
-              default: () => h('div', {}, '确定重置用户密码为123456吗?'),
-            }
-          ),
-      ].filter(Boolean)
-    },
-  },
-]
-
-// 修改用户禁用状态
-async function handleUpdateDisable(row) {
-  if (!row.id) return
-  const userStore = useUserStore()
-  if (userStore.userId === row.id) {
-    $message.error('当前登录用户不可禁用！')
-    return
-  }
-  row.publishing = true
-  row.is_active = row.is_active === false ? true : false
-  row.publishing = false
-  const role_ids = []
-  row.roles.forEach((e) => {
-    role_ids.push(e.id)
-  })
-  row.role_ids = role_ids
-  row.dept_id = row.dept?.id
-  try {
-    await api.updateUser(row)
-    $message?.success(row.is_active ? '已取消禁用该用户' : '已禁用该用户')
-    $table.value?.handleSearch()
-  } catch (err) {
-    // 有异常恢复原来的状态
-    row.is_active = row.is_active === false ? true : false
-  } finally {
-    row.publishing = false
-  }
-}
-
-let lastClickedNodeId = null
-
-const nodeProps = ({ option }) => {
-  return {
-    onClick() {
-      if (lastClickedNodeId === option.id) {
-        $table.value?.handleSearch()
-        lastClickedNodeId = null
-      } else {
-        api.getUserList({ dept_id: option.id }).then((res) => {
-          $table.value.tableData = res.data
-          lastClickedNodeId = option.id
-        })
-      }
-    },
-  }
-}
-
-const validateAddUser = {
-  username: [
-    {
-      required: true,
-      message: '请输入名称',
-      trigger: ['input', 'blur'],
-    },
-  ],
+const formRules = computed<FormRules>(() => ({
+  username: [{ required: true, message: t('views.user.usernameRequired'), trigger: 'blur' }],
   email: [
+    { required: true, message: t('views.user.emailRequired'), trigger: 'blur' },
     {
-      required: true,
-      message: '请输入邮箱地址',
-      trigger: ['input', 'change'],
-    },
-    {
-      trigger: ['blur'],
-      validator: (rule, value, callback) => {
-        const re = /^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
-        if (!re.test(modalForm.value.email)) {
-          callback('邮箱格式错误')
+      trigger: 'blur',
+      validator: (_rule, value: string, callback) => {
+        if (!EMAIL_RE.test(value)) {
+          callback(new Error(t('views.user.emailInvalid')))
           return
         }
         callback()
       },
     },
   ],
-  password: [
-    {
-      required: true,
-      message: '请输入密码',
-      trigger: ['input', 'blur', 'change'],
-    },
-  ],
+  password: [{ required: true, message: t('views.user.passwordRequired'), trigger: 'blur' }],
   confirmPassword: [
+    { required: true, message: t('views.user.confirmPasswordRequired'), trigger: 'blur' },
     {
-      required: true,
-      message: '请再次输入密码',
-      trigger: ['input'],
-    },
-    {
-      trigger: ['blur'],
-      validator: (rule, value, callback) => {
+      trigger: ['blur', 'change'],
+      validator: (_rule, value: string, callback) => {
         if (value !== modalForm.value.password) {
-          callback('两次密码输入不一致')
+          callback(new Error(t('views.user.passwordMismatch')))
           return
         }
         callback()
       },
     },
   ],
-  roles: [
+  role_ids: [
     {
       type: 'array',
       required: true,
-      message: '请至少选择一个角色',
-      trigger: ['blur', 'change'],
+      message: t('views.user.rolesRequired'),
+      trigger: 'change',
     },
   ],
+}))
+
+function handleOpenAdd(): void {
+  handleAdd({
+    dept_id: selectedDeptId.value,
+  })
 }
+
+function handleOpenEdit(row: UserItem): void {
+  handleEdit({
+    id: row.id,
+    username: row.username,
+    email: row.email,
+    is_active: row.is_active,
+    is_superuser: row.is_superuser,
+    role_ids: row.roles.map((r) => r.id),
+    dept_id: row.dept?.id,
+  })
+}
+
+async function handleToggleDisable(row: UserItem): Promise<void> {
+  if (userStore.userId === row.id) {
+    feedback.message.error(t('views.user.disableSelfError'))
+    return
+  }
+
+  const nextActive = !row.is_active
+  row.is_active = nextActive
+  togglingUserId.value = row.id
+  try {
+    const res = await userApi.update({
+      id: row.id,
+      username: row.username,
+      email: row.email,
+      is_active: nextActive,
+      is_superuser: row.is_superuser,
+      role_ids: row.roles.map((r) => r.id),
+      dept_id: row.dept?.id ?? 0,
+    })
+    feedback.message.success(
+      res.msg || (nextActive ? t('views.user.enableUserSuccess') : t('views.user.disableUserSuccess')),
+    )
+    await tableRef.value?.reload()
+  } catch {
+    row.is_active = !nextActive
+  } finally {
+    togglingUserId.value = null
+  }
+}
+
+async function handleResetPassword(userId: number): Promise<void> {
+  const res = await userApi.resetPassword({ user_id: userId })
+  feedback.message.success(res.msg || t('views.user.resetPasswordSuccess'))
+  await tableRef.value?.reload()
+}
+
+function filterDeptNode(value: string, data: TreeNodeData): boolean {
+  if (!value) return true
+  const node = data as DeptItem
+  return node.name.toLowerCase().includes(value.toLowerCase())
+}
+
+async function handleDeptNodeClick(data: DeptItem): Promise<void> {
+  if (selectedDeptId.value === data.id) {
+    await clearDeptFilter()
+    return
+  }
+  selectedDeptId.value = data.id
+  await nextTick()
+  await tableRef.value?.handleSearch()
+}
+
+async function clearDeptFilter(): Promise<void> {
+  selectedDeptId.value = undefined
+  deptTreeRef.value?.setCurrentKey(undefined)
+  await nextTick()
+  await tableRef.value?.handleSearch()
+}
+
+watch(deptFilterText, (val) => {
+  deptTreeRef.value?.filter(val)
+})
+
+onMounted(async () => {
+  void tableRef.value?.handleSearch()
+  const [rolesRes, deptsRes] = await Promise.all([
+    roleApi.getList({ page: 1, page_size: 9999 }),
+    deptApi.getList(),
+  ])
+  roleOptions.value = rolesRes.data
+  deptOptions.value = deptsRes.data
+})
 </script>
-
-<template>
-  <NLayout has-sider wh-full>
-    <NLayoutSider
-      bordered
-      content-style="padding: 24px;"
-      :collapsed-width="0"
-      :width="240"
-      show-trigger="arrow-circle"
-    >
-      <h1>部门列表</h1>
-      <br />
-      <NTree
-        block-line
-        :data="deptOption"
-        key-field="id"
-        label-field="name"
-        default-expand-all
-        :node-props="nodeProps"
-      >
-      </NTree>
-    </NLayoutSider>
-    <NLayoutContent>
-      <CommonPage show-footer title="用户列表">
-        <template #action>
-          <NButton v-permission="'system:user:create'" type="primary" @click="handleAdd">
-            <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建用户
-          </NButton>
-        </template>
-        <!-- 表格 -->
-        <CrudTable
-          ref="$table"
-          v-model:query-items="queryItems"
-          :columns="columns"
-          :get-data="api.getUserList"
-        >
-          <template #queryBar>
-            <QueryBarItem label="名称" :label-width="40">
-              <NInput
-                v-model:value="queryItems.username"
-                clearable
-                type="text"
-                placeholder="请输入用户名称"
-                @keypress.enter="$table?.handleSearch()"
-              />
-            </QueryBarItem>
-            <QueryBarItem label="邮箱" :label-width="40">
-              <NInput
-                v-model:value="queryItems.email"
-                clearable
-                type="text"
-                placeholder="请输入邮箱"
-                @keypress.enter="$table?.handleSearch()"
-              />
-            </QueryBarItem>
-          </template>
-        </CrudTable>
-
-        <!-- 新增/编辑 弹窗 -->
-        <CrudModal
-          v-model:visible="modalVisible"
-          :title="modalTitle"
-          :loading="modalLoading"
-          @save="handleSave"
-        >
-          <NForm
-            ref="modalFormRef"
-            label-placement="left"
-            label-align="left"
-            :label-width="80"
-            :model="modalForm"
-            :rules="validateAddUser"
-          >
-            <NFormItem label="用户名称" path="username">
-              <NInput v-model:value="modalForm.username" clearable placeholder="请输入用户名称" />
-            </NFormItem>
-            <NFormItem label="邮箱" path="email">
-              <NInput v-model:value="modalForm.email" clearable placeholder="请输入邮箱" />
-            </NFormItem>
-            <NFormItem v-if="modalAction === 'add'" label="密码" path="password">
-              <NInput
-                v-model:value="modalForm.password"
-                show-password-on="mousedown"
-                type="password"
-                clearable
-                placeholder="请输入密码"
-              />
-            </NFormItem>
-            <NFormItem v-if="modalAction === 'add'" label="确认密码" path="confirmPassword">
-              <NInput
-                v-model:value="modalForm.confirmPassword"
-                show-password-on="mousedown"
-                type="password"
-                clearable
-                placeholder="请确认密码"
-              />
-            </NFormItem>
-            <NFormItem label="角色" path="role_ids">
-              <NCheckboxGroup v-model:value="modalForm.role_ids">
-                <NSpace item-style="display: flex;">
-                  <NCheckbox
-                    v-for="item in roleOption"
-                    :key="item.id"
-                    :value="item.id"
-                    :label="item.name"
-                  />
-                </NSpace>
-              </NCheckboxGroup>
-            </NFormItem>
-            <NFormItem label="超级用户" path="is_superuser">
-              <NSwitch
-                v-model:value="modalForm.is_superuser"
-                size="small"
-                :checked-value="true"
-                :unchecked-value="false"
-              ></NSwitch>
-            </NFormItem>
-            <NFormItem label="禁用" path="is_active">
-              <NSwitch
-                v-model:value="modalForm.is_active"
-                :checked-value="false"
-                :unchecked-value="true"
-                :default-value="true"
-              />
-            </NFormItem>
-            <NFormItem label="部门" path="dept_id">
-              <NTreeSelect
-                v-model:value="modalForm.dept_id"
-                :options="deptOption"
-                key-field="id"
-                label-field="name"
-                placeholder="请选择部门"
-                clearable
-                default-expand-all
-              ></NTreeSelect>
-            </NFormItem>
-          </NForm>
-        </CrudModal>
-      </CommonPage>
-    </NLayoutContent>
-  </NLayout>
-  <!-- 业务页面 -->
-</template>

@@ -1,35 +1,113 @@
 <!doctype html>
-<html lang="cn">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Expires" content="0" />
-    <meta http-equiv="Pragma" content="no-cache" />
-    <meta http-equiv="Cache-control" content="no-cache" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.svg" />
-    <link rel="stylesheet" href="/resource/loading.css" />
+    <title>%VITE_TITLE%</title>
+    <script>
+      ;(function () {
+        try {
+          var scheme = window.localStorage.getItem('vueuse-color-scheme')
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+          if (scheme === 'dark' || (scheme === 'auto' && prefersDark)) {
+            document.documentElement.classList.add('dark')
+          }
+        } catch (_) {}
+      })()
+    </script>
+    <style>
+      .app-boot-loader {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background-color: #f8fafc;
+        color: #0f172a;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
 
-    <title><%= title %></title>
+      html.dark .app-boot-loader {
+        background-color: #09090b;
+        color: #f4f4f5;
+      }
+
+      .app-boot-spinner {
+        position: relative;
+        width: 44px;
+        height: 44px;
+      }
+
+      .app-boot-ring-outer,
+      .app-boot-ring-inner {
+        position: absolute;
+        inset: 0;
+        border-radius: 9999px;
+        border: 2.5px solid transparent;
+      }
+
+      .app-boot-ring-outer {
+        border-top-color: #2563eb;
+        border-right-color: #60a5fa;
+        animation: appBootSpin 0.85s cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
+      }
+
+      .app-boot-ring-inner {
+        inset: 7px;
+        border-bottom-color: #2563eb;
+        opacity: 0.75;
+        animation: appBootSpinReverse 1.15s linear infinite;
+      }
+
+      html.dark .app-boot-ring-outer {
+        border-top-color: #3b82f6;
+        border-right-color: #60a5fa;
+      }
+
+      html.dark .app-boot-ring-inner {
+        border-bottom-color: #3b82f6;
+      }
+
+      .app-boot-title {
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        color: #475569;
+      }
+
+      html.dark .app-boot-title {
+        color: #a1a1aa;
+      }
+
+      @keyframes appBootSpin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes appBootSpinReverse {
+        to {
+          transform: rotate(-360deg);
+        }
+      }
+    </style>
   </head>
 
   <body>
     <div id="app">
-      <!-- 白屏时的loading效果 -->
-      <div class="loading-container">
-        <div id="loadingLogo" class="loading-svg"></div>
-        <div class="loading-spin__container">
-          <div class="loading-spin">
-            <div class="left-0 top-0 loading-spin-item"></div>
-            <div class="left-0 bottom-0 loading-spin-item loading-delay-500"></div>
-            <div class="right-0 top-0 loading-spin-item loading-delay-1000"></div>
-            <div class="right-0 bottom-0 loading-spin-item loading-delay-1500"></div>
-          </div>
+      <div class="app-boot-loader" aria-label="Loading">
+        <div class="app-boot-spinner">
+          <div class="app-boot-ring-outer"></div>
+          <div class="app-boot-ring-inner"></div>
         </div>
-        <div class="loading-title"><%= title %></div>
+        <div class="app-boot-title">%VITE_TITLE%</div>
       </div>
-      <script src="/resource/loading.js"></script>
     </div>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

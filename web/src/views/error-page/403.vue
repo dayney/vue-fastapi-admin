@@ -1,18 +1,12 @@
 <template>
-  <AppPage>
-    <n-result m-auto status="403">
-      <template #icon>
-        <icon-custom-forbidden text-400px text-primary></icon-custom-forbidden>
-      </template>
-      <template #footer>
-        <n-button type="primary" @click="replace('/')">{{
-          $t('views.errors.text_back_to_home')
-        }}</n-button>
-      </template>
-    </n-result>
-  </AppPage>
+  <ErrorPageView
+    status-code="403"
+    icon="custom:forbidden"
+    title-key="views.errors.title403"
+    desc-key="views.errors.desc403"
+  />
 </template>
 
-<script setup>
-const { replace } = useRouter()
+<script setup lang="ts">
+import ErrorPageView from './ErrorPageView.vue'
 </script>

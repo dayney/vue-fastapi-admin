@@ -1,285 +1,200 @@
-<script setup>
-import { onMounted, ref } from 'vue'
-import { NInput, NSelect, NPopover } from 'naive-ui'
-import TheIcon from '@/components/icon/TheIcon.vue'
+<template>
+  <PageContainer :title="t('views.auditlog.title')">
+    <CrudTable
+      ref="tableRef"
+      v-model:query-items="queryItems"
+      :get-data="auditLogApi.getList"
+      @reset="handleResetExtra"
+    >
+      <template #queryBar>
+        <el-input
+          v-model="queryItems.username"
+          clearable
+          class="w-40!"
+          :placeholder="t('views.auditlog.usernamePlaceholder')"
+        />
+        <el-input
+          v-model="queryItems.module"
+          clearable
+          class="w-40!"
+          :placeholder="t('views.auditlog.modulePlaceholder')"
+        />
+        <el-input
+          v-model="queryItems.summary"
+          clearable
+          class="w-44!"
+          :placeholder="t('views.auditlog.summaryPlaceholder')"
+        />
+        <el-select
+          v-model="queryItems.method"
+          clearable
+          class="w-36!"
+          :placeholder="t('views.auditlog.methodPlaceholder')"
+        >
+          <el-option
+            v-for="method in HTTP_METHODS"
+            :key="method"
+            :label="method"
+            :value="method"
+          />
+        </el-select>
+        <el-input
+          v-model="queryItems.path"
+          clearable
+          class="w-44!"
+          :placeholder="t('views.auditlog.pathPlaceholder')"
+        />
+        <el-input
+          v-model="queryItems.status"
+          clearable
+          class="w-28!"
+          :placeholder="t('views.auditlog.statusPlaceholder')"
+        />
+        <el-date-picker
+          v-model="datetimeRange"
+          type="datetimerange"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          :start-placeholder="t('views.auditlog.startTimePlaceholder')"
+          :end-placeholder="t('views.auditlog.endTimePlaceholder')"
+          class="w-88!"
+        />
+      </template>
 
-import CommonPage from '@/components/page/CommonPage.vue'
-import QueryBarItem from '@/components/query-bar/QueryBarItem.vue'
-import CrudTable from '@/components/table/CrudTable.vue'
+      <el-table-column prop="username" :label="t('views.auditlog.username')" min-width="110" show-overflow-tooltip />
+      <el-table-column prop="summary" :label="t('views.auditlog.summary')" min-width="150" show-overflow-tooltip />
+      <el-table-column prop="module" :label="t('views.auditlog.module')" min-width="110" show-overflow-tooltip />
+      <el-table-column prop="method" :label="t('views.auditlog.method')" width="95" align="center">
+        <template #default="{ row }">
+          <el-tag :type="resolveMethodTagType(row.method)" size="small" effect="light">
+            {{ row.method }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="path" :label="t('views.auditlog.path')" min-width="180" show-overflow-tooltip />
+      <el-table-column prop="status" :label="t('views.auditlog.status')" width="90" align="center">
+        <template #default="{ row }">
+          <el-tag :type="row.status >= 400 ? 'danger' : 'success'" size="small">
+            {{ row.status }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.auditlog.requestBody')" width="100" align="center">
+        <template #default="{ row }">
+          <el-popover placement="left" :width="440" trigger="hover">
+            <template #reference>
+              <button
+                type="button"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-primary"
+              >
+                <AppIcon icon="carbon:data-view" size="md" />
+              </button>
+            </template>
+            <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
+              safeFormatJson(row.request_args) || t('common.noData')
+            }}</pre>
+          </el-popover>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.auditlog.responseBody')" width="100" align="center">
+        <template #default="{ row }">
+          <el-popover placement="left" :width="440" trigger="hover">
+            <template #reference>
+              <button
+                type="button"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-primary"
+              >
+                <AppIcon icon="carbon:data-view" size="md" />
+              </button>
+            </template>
+            <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
+              safeFormatJson(row.response_body) || t('common.noData')
+            }}</pre>
+          </el-popover>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.auditlog.responseTime')" width="95" align="center">
+        <template #default="{ row }">
+          <span class="text-caption text-fg-secondary">
+            {{ t('views.auditlog.secondsUnit', { time: row.response_time }) }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.auditlog.createdAt')" min-width="165" align="center">
+        <template #default="{ row }">
+          {{ formatDateTime(row.created_at) }}
+        </template>
+      </el-table-column>
+    </CrudTable>
+  </PageContainer>
+</template>
 
-import api from '@/api'
+<script setup lang="ts">
+import { onMounted, ref, watch } from 'vue'
+import dayjs from 'dayjs'
+import { useI18n } from 'vue-i18n'
+import { auditLogApi } from '@/api'
+import CrudTable from '@/components/crud/CrudTable.vue'
+import AppIcon from '@/components/icon/AppIcon.vue'
+import PageContainer from '@/components/page/PageContainer.vue'
+import type { CrudTableExpose } from '@/types/crud'
+import type { AuditLogItem, AuditLogQuery, HttpMethod } from '@/types/system'
+import { formatDateTime, safeFormatJson } from '@/utils/format'
 
 defineOptions({ name: '审计日志' })
 
-const $table = ref(null)
-const queryItems = ref({})
+const HTTP_METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
 
-onMounted(() => {
-  $table.value?.handleSearch()
+const METHOD_TAG_MAP: Record<string, 'primary' | 'success' | 'warning' | 'danger' | 'info'> = {
+  GET: 'primary',
+  POST: 'success',
+  PUT: 'warning',
+  PATCH: 'warning',
+  DELETE: 'danger',
+}
+
+function getDefaultDayRange(): [string, string] {
+  const today = dayjs().format('YYYY-MM-DD')
+  return [`${today} 00:00:00`, `${today} 23:59:59`]
+}
+
+const { t } = useI18n()
+const tableRef = ref<CrudTableExpose<AuditLogItem> | null>(null)
+const initialRange = getDefaultDayRange()
+const datetimeRange = ref<[string, string] | null>([...initialRange])
+
+const queryItems = ref<AuditLogQuery>({
+  start_time: initialRange[0],
+  end_time: initialRange[1],
 })
 
-function formatTimestamp(timestamp) {
-  const date = new Date(timestamp)
-
-  const pad = (num) => num.toString().padStart(2, '0')
-
-  const year = date.getFullYear()
-  const month = pad(date.getMonth() + 1) // 月份从0开始，所以需要+1
-  const day = pad(date.getDate())
-  const hours = pad(date.getHours())
-  const minutes = pad(date.getMinutes())
-  const seconds = pad(date.getSeconds())
-
-  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+function resolveMethodTagType(method: string) {
+  return METHOD_TAG_MAP[method.toUpperCase()] ?? 'info'
 }
 
-// 获取当天的开始时间的时间戳
-function getStartOfDayTimestamp() {
-  const now = new Date()
-  now.setHours(0, 0, 0, 0) // 将小时、分钟、秒和毫秒都设置为0
-  return now.getTime()
-}
-
-// 获取当天的结束时间的时间戳
-function getEndOfDayTimestamp() {
-  const now = new Date()
-  now.setHours(23, 59, 59, 999) // 将小时设置为23，分钟设置为59，秒设置为59，毫秒设置为999
-  return now.getTime()
-}
-
-const startOfDayTimestamp = getStartOfDayTimestamp()
-const endOfDayTimestamp = getEndOfDayTimestamp()
-
-queryItems.value.start_time = formatTimestamp(startOfDayTimestamp)
-queryItems.value.end_time = formatTimestamp(endOfDayTimestamp)
-
-const datetimeRange = ref([startOfDayTimestamp, endOfDayTimestamp])
-const handleDateRangeChange = (value) => {
-  if (value == null) {
-    queryItems.value.start_time = null
-    queryItems.value.end_time = null
+function handleDateRangeChange(value: [string, string] | null): void {
+  if (value && value.length === 2) {
+    queryItems.value.start_time = value[0]
+    queryItems.value.end_time = value[1]
   } else {
-    queryItems.value.start_time = formatTimestamp(value[0])
-    queryItems.value.end_time = formatTimestamp(value[1])
+    queryItems.value.start_time = undefined
+    queryItems.value.end_time = undefined
   }
 }
 
-const methodOptions = [
-  {
-    label: 'GET',
-    value: 'GET',
-  },
-  {
-    label: 'POST',
-    value: 'POST',
-  },
-  {
-    label: 'DELETE',
-    value: 'DELETE',
-  },
-]
+watch(datetimeRange, (value) => {
+  handleDateRangeChange(value)
+})
 
-function formatJSON(data) {
-  try {
-    return typeof data === 'string' 
-      ? JSON.stringify(JSON.parse(data), null, 2)
-      : JSON.stringify(data, null, 2)
-  } catch (e) {
-    return data || '无数据'
-  }
+// ⚠️ [Bug Fix] 原逻辑点击重置后未同步恢复日期选择器展示值，且下拉方法缺少 PUT/PATCH
+// 修复：监听 CrudTable reset 事件将 datetimeRange 同步复位至默认当天范围
+function handleResetExtra(): void {
+  const range = getDefaultDayRange()
+  datetimeRange.value = [...range]
+  queryItems.value.start_time = range[0]
+  queryItems.value.end_time = range[1]
 }
 
-const columns = [
-  {
-    title: '用户名称',
-    key: 'username',
-    width: 'auto',
-    align: 'center',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '接口概要',
-    key: 'summary',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '功能模块',
-    key: 'module',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '请求方法',
-    key: 'method',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '请求路径',
-    key: 'path',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '状态码',
-    key: 'status',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '请求体',
-    key: 'request_body',
-    align: 'center',
-    width: 80,
-    render: (row) => {
-      return h(
-        NPopover,
-        {
-          trigger: 'hover',
-          placement: 'right',
-        },
-        {
-          trigger: () =>
-            h('div', { style: 'cursor: pointer;' }, [h(TheIcon, { icon: 'carbon:data-view' })]),
-          default: () =>
-            h(
-              'pre',
-              {
-                style:
-                  'max-height: 400px; overflow: auto; background-color: #f5f5f5; padding: 8px; border-radius: 4px;',
-              },
-              formatJSON(row.request_args)
-            ),
-        }
-      )
-    },
-  },
-  {
-    title: '响应体',
-    key: 'response_body',
-    align: 'center',
-    width: 80,
-    render: (row) => {
-      return h(
-        NPopover,
-        {
-          trigger: 'hover',
-          placement: 'right',
-        },
-        {
-          trigger: () =>
-            h('div', { style: 'cursor: pointer;' }, [h(TheIcon, { icon: 'carbon:data-view' })]),
-          default: () =>
-            h(
-              'pre',
-              {
-                style:
-                  'max-height: 400px; overflow: auto; background-color: #f5f5f5; padding: 8px; border-radius: 4px;',
-              },
-              formatJSON(row.response_body)
-            ),
-        }
-      )
-    },
-  },
-  {
-    title: '响应时间(s)',
-    key: 'response_time',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '操作时间',
-    key: 'created_at',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-]
+onMounted(() => {
+  void tableRef.value?.handleSearch()
+})
 </script>
-
-<template>
-  <!-- 业务页面 -->
-  <CommonPage>
-    <!-- 表格 -->
-    <CrudTable
-      ref="$table"
-      v-model:query-items="queryItems"
-      :columns="columns"
-      :get-data="api.getAuditLogList"
-    >
-      <template #queryBar>
-        <QueryBarItem label="用户名称" :label-width="70">
-          <NInput
-            v-model:value="queryItems.username"
-            clearable
-            type="text"
-            placeholder="请输入用户名称"
-            @keypress.enter="$table?.handleSearch()"
-          />
-        </QueryBarItem>
-        <QueryBarItem label="功能模块" :label-width="70">
-          <NInput
-            v-model:value="queryItems.module"
-            clearable
-            type="text"
-            placeholder="请输入功能模块"
-            @keypress.enter="$table?.handleSearch()"
-          />
-        </QueryBarItem>
-        <QueryBarItem label="接口概要" :label-width="70">
-          <NInput
-            v-model:value="queryItems.summary"
-            clearable
-            type="text"
-            placeholder="请输入接口概要"
-            @keypress.enter="$table?.handleSearch()"
-          />
-        </QueryBarItem>
-        <QueryBarItem label="请求方法" :label-width="70">
-          <NSelect
-            v-model:value="queryItems.method"
-            style="width: 180px"
-            :options="methodOptions"
-            clearable
-            placeholder="请选择请求方法"
-          />
-        </QueryBarItem>
-        <QueryBarItem label="请求路径" :label-width="70">
-          <NInput
-            v-model:value="queryItems.path"
-            clearable
-            type="text"
-            placeholder="请输入请求路径"
-            @keypress.enter="$table?.handleSearch()"
-          />
-        </QueryBarItem>
-        <QueryBarItem label="状态码" :label-width="60">
-          <NInput
-            v-model:value="queryItems.status"
-            clearable
-            type="text"
-            placeholder="请输入状态码"
-            @keypress.enter="$table?.handleSearch()"
-          />
-        </QueryBarItem>
-        <QueryBarItem label="操作时间" :label-width="70">
-          <NDatePicker
-            v-model:value="datetimeRange"
-            type="datetimerange"
-            clearable
-            placeholder="请选择时间范围"
-            @update:value="handleDateRangeChange"
-          />
-        </QueryBarItem>
-      </template>
-    </CrudTable>
-  </CommonPage>
-</template>

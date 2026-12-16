@@ -1,0 +1,167 @@
+/*
+ * 全局 Design Token 单一真相源 (Single Source of Truth)
+ * -----------------------------------------------------------------------------
+ * 门禁约定：全项目仅允许在本文件内声明原始色值与字号数值。
+ * 业务组件与页面一律通过 Tailwind 语义类或 var(--app-*) / var(--el-*) 引用。
+ */
+
+:root {
+  color-scheme: light;
+
+  /* 品牌主色：现代科技蓝 (#2563EB) 与 Element Plus 主色阶梯对齐 */
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #60a5fa;
+  --el-color-primary-light-5: #93c5fd;
+  --el-color-primary-light-7: #bfdbfe;
+  --el-color-primary-light-8: #dbeafe;
+  --el-color-primary-light-9: #eff6ff;
+  --el-color-primary-dark-2: #1d4ed8;
+
+  /* 状态语义色 */
+  --el-color-success: #16a34a;
+  --el-color-success-light-3: #4ade80;
+  --el-color-success-light-5: #86efac;
+  --el-color-success-light-7: #bbf7d0;
+  --el-color-success-light-8: #dcfce7;
+  --el-color-success-light-9: #f0fdf4;
+  --el-color-success-dark-2: #15803d;
+
+  --el-color-warning: #d97706;
+  --el-color-warning-light-3: #fbbf24;
+  --el-color-warning-light-5: #fcd34d;
+  --el-color-warning-light-7: #fde68a;
+  --el-color-warning-light-8: #fef3c7;
+  --el-color-warning-light-9: #fffbeb;
+  --el-color-warning-dark-2: #b45309;
+
+  --el-color-danger: #dc2626;
+  --el-color-danger-light-3: #f87171;
+  --el-color-danger-light-5: #fca5a5;
+  --el-color-danger-light-7: #fecaca;
+  --el-color-danger-light-8: #fee2e2;
+  --el-color-danger-light-9: #fef2f2;
+  --el-color-danger-dark-2: #b91c1c;
+
+  --el-color-info: #64748b;
+  --el-color-info-light-3: #94a3b8;
+  --el-color-info-light-5: #cbd5e1;
+  --el-color-info-light-7: #e2e8f0;
+  --el-color-info-light-8: #f1f5f9;
+  --el-color-info-light-9: #f8fafc;
+  --el-color-info-dark-2: #475569;
+
+  /* 应用语义背景色 */
+  --app-bg-canvas: #f8fafc;
+  --app-bg-surface: #ffffff;
+  --app-bg-subtle: #f1f5f9;
+  --app-bg-elevated: #ffffff;
+  --app-color-primary-soft: #eff6ff;
+  --app-color-success-soft: #f0fdf4;
+  --app-color-warning-soft: #fffbeb;
+  --app-color-danger-soft: #fef2f2;
+  --app-color-info-soft: #f1f5f9;
+
+  /* 应用语义边框与分割线 */
+  --app-border-default: #e2e8f0;
+  --app-border-subtle: #f1f5f9;
+
+  /* 应用语义文字色 */
+  --app-text-primary: #0f172a;
+  --app-text-secondary: #475569;
+  --app-text-muted: #94a3b8;
+  --app-text-inverse: #ffffff;
+
+  /* 辅助变量与阴影 */
+  --app-scrollbar-thumb: #cbd5e1;
+  --app-shadow-card: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  --app-shadow-elevated: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
+  --app-backdrop-scrim: rgba(15, 23, 42, 0.45);
+
+  /* 与 public/resource/loading.css 兼容的主色变量 */
+  --primary-color: var(--el-color-primary);
+
+  /* Element Plus 表面/边框/文本变量桥接 */
+  --el-bg-color: var(--app-bg-surface);
+  --el-bg-color-page: var(--app-bg-canvas);
+  --el-bg-color-overlay: var(--app-bg-elevated);
+  --el-fill-color-light: var(--app-bg-subtle);
+  --el-border-color: var(--app-border-default);
+  --el-border-color-light: var(--app-border-subtle);
+  --el-text-color-primary: var(--app-text-primary);
+  --el-text-color-regular: var(--app-text-secondary);
+  --el-text-color-secondary: var(--app-text-muted);
+
+  /* 排版字号阶梯 (严格遵循浏览器标准 1rem = 16px) */
+  --app-font-size-caption: 0.75rem;   /* 12px */
+  --app-font-size-body: 0.875rem;     /* 14px */
+  --app-font-size-subtitle: 1rem;     /* 16px */
+  --app-font-size-title: 1.125rem;    /* 18px */
+  --app-font-size-heading: 1.25rem;   /* 20px */
+  --app-font-size-display: 1.5rem;    /* 24px */
+  --app-font-size-hero: 2.25rem;      /* 36px */
+
+  /* Element Plus 字号桥接 */
+  --el-font-size-extra-small: var(--app-font-size-caption);
+  --el-font-size-small: var(--app-font-size-caption);
+  --el-font-size-base: var(--app-font-size-body);
+  --el-font-size-medium: var(--app-font-size-subtitle);
+  --el-font-size-large: var(--app-font-size-title);
+  --el-font-size-extra-large: var(--app-font-size-heading);
+
+  /* 图标语义尺寸阶梯 */
+  --app-icon-size-xs: 0.875rem;       /* 14px */
+  --app-icon-size-sm: 1rem;           /* 16px */
+  --app-icon-size-md: 1.125rem;       /* 18px */
+  --app-icon-size-lg: 1.25rem;        /* 20px */
+  --app-icon-size-xl: 1.5rem;         /* 24px */
+}
+
+html.dark {
+  color-scheme: dark;
+
+  --el-color-primary: #3b82f6;
+  --el-color-primary-light-3: #2563eb;
+  --el-color-primary-light-5: #1d4ed8;
+  --el-color-primary-light-7: #1e40af;
+  --el-color-primary-light-8: #1e3a8a;
+  --el-color-primary-light-9: #172554;
+  --el-color-primary-dark-2: #60a5fa;
+
+  --el-color-success: #22c55e;
+  --el-color-warning: #f59e0b;
+  --el-color-danger: #ef4444;
+  --el-color-info: #94a3b8;
+
+  --app-bg-canvas: #09090b;
+  --app-bg-surface: #18181b;
+  --app-bg-subtle: #27272a;
+  --app-bg-elevated: #1f1f23;
+  --app-color-primary-soft: #172554;
+  --app-color-success-soft: #052e16;
+  --app-color-warning-soft: #451a03;
+  --app-color-danger-soft: #450a0a;
+  --app-color-info-soft: #27272a;
+
+  --app-border-default: #27272a;
+  --app-border-subtle: #1f1f23;
+
+  --app-text-primary: #f4f4f5;
+  --app-text-secondary: #a1a1aa;
+  --app-text-muted: #71717a;
+  --app-text-inverse: #ffffff;
+
+  --app-scrollbar-thumb: #3f3f46;
+  --app-shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --app-shadow-elevated: 0 10px 25px -5px rgba(0, 0, 0, 0.55);
+  --app-backdrop-scrim: rgba(0, 0, 0, 0.65);
+
+  --el-bg-color: var(--app-bg-surface);
+  --el-bg-color-page: var(--app-bg-canvas);
+  --el-bg-color-overlay: var(--app-bg-elevated);
+  --el-fill-color-light: var(--app-bg-subtle);
+  --el-border-color: var(--app-border-default);
+  --el-border-color-light: var(--app-border-subtle);
+  --el-text-color-primary: var(--app-text-primary);
+  --el-text-color-regular: var(--app-text-secondary);
+  --el-text-color-secondary: var(--app-text-muted);
+}

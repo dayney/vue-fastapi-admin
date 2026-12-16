@@ -1,18 +1,12 @@
 <template>
-  <AppPage>
-    <n-result m-auto status="401">
-      <template #icon>
-        <icon-custom-unauthorized text-400px text-primary></icon-custom-unauthorized>
-      </template>
-      <template #footer>
-        <n-button type="primary" @click="replace('/')">{{
-          $t('views.errors.text_back_to_home')
-        }}</n-button>
-      </template>
-    </n-result>
-  </AppPage>
+  <ErrorPageView
+    status-code="401"
+    icon="custom:unauthorized"
+    title-key="views.errors.title401"
+    desc-key="views.errors.desc401"
+  />
 </template>
 
-<script setup>
-const { replace } = useRouter()
+<script setup lang="ts">
+import ErrorPageView from './ErrorPageView.vue'
 </script>

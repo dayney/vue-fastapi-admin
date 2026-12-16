@@ -1,200 +1,159 @@
-<script setup>
-import { h, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { NButton, NForm, NFormItem, NInput, NPopconfirm, NTag } from 'naive-ui'
-
-import CommonPage from '@/components/page/CommonPage.vue'
-import QueryBarItem from '@/components/query-bar/QueryBarItem.vue'
-import CrudModal from '@/components/table/CrudModal.vue'
-import CrudTable from '@/components/table/CrudTable.vue'
-import TheIcon from '@/components/icon/TheIcon.vue'
-
-import { formatDate, renderIcon } from '@/utils'
-import { useCRUD, usePermission } from '@/composables'
-import api from '@/api'
-
-defineOptions({ name: '角色管理' })
-
-const router = useRouter()
-const $table = ref(null)
-const queryItems = ref({})
-const { hasPerm } = usePermission()
-
-const {
-  modalVisible,
-  modalAction,
-  modalTitle,
-  modalLoading,
-  handleAdd,
-  handleDelete,
-  handleEdit,
-  handleSave,
-  modalForm,
-  modalFormRef,
-} = useCRUD({
-  name: '角色',
-  initForm: {},
-  doCreate: api.createRole,
-  doDelete: api.deleteRole,
-  doUpdate: api.updateRole,
-  refresh: () => $table.value?.handleSearch(),
-})
-
-onMounted(() => {
-  $table.value?.handleSearch()
-})
-
-const columns = [
-  {
-    title: '角色名',
-    key: 'name',
-    width: 80,
-    align: 'center',
-    ellipsis: { tooltip: true },
-    render(row) {
-      return h(NTag, { type: 'info' }, { default: () => row.name })
-    },
-  },
-  {
-    title: '角色描述',
-    key: 'desc',
-    width: 80,
-    align: 'center',
-  },
-  {
-    title: '创建日期',
-    key: 'created_at',
-    width: 60,
-    align: 'center',
-    render(row) {
-      return h('span', formatDate(row.created_at))
-    },
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 100,
-    align: 'center',
-    fixed: 'right',
-    render(row) {
-      return [
-        hasPerm('system:role:update') &&
-          h(
-            NButton,
-            {
-              size: 'small',
-              type: 'primary',
-              style: 'margin-right: 8px;',
-              onClick: () => {
-                handleEdit(row)
-              },
-            },
-            {
-              default: () => '编辑',
-              icon: renderIcon('material-symbols:edit-outline', { size: 16 }),
-            }
-          ),
-        hasPerm('system:role:delete') &&
-          h(
-            NPopconfirm,
-            {
-              onPositiveClick: () => handleDelete({ role_id: row.id }, false),
-              onNegativeClick: () => {},
-            },
-            {
-              trigger: () =>
-                h(
-                  NButton,
-                  {
-                    size: 'small',
-                    type: 'error',
-                    style: 'margin-right: 8px;',
-                  },
-                  {
-                    default: () => '删除',
-                    icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
-                  }
-                ),
-              default: () => h('div', {}, '确定删除该角色吗?'),
-            }
-          ),
-        hasPerm('system:role:authorize') &&
-          h(
-            NButton,
-            {
-              size: 'small',
-              type: 'primary',
-              onClick: () => {
-                router.push(`/system/role/authorize/${row.id}`)
-              },
-            },
-            {
-              default: () => '设置权限',
-              icon: renderIcon('material-symbols:tune', { size: 16 }),
-            }
-          ),
-      ].filter(Boolean)
-    },
-  },
-]
-</script>
-
 <template>
-  <CommonPage show-footer title="角色列表">
+  <PageContainer :title="t('views.role.title')">
     <template #action>
-      <NButton v-permission="'system:role:create'" type="primary" @click="handleAdd">
-        <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建角色
-      </NButton>
+      <el-button
+        v-permission="'system:role:create'"
+        type="primary"
+        @click="handleAdd()"
+      >
+        <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
+        {{ t('views.role.createRole') }}
+      </el-button>
     </template>
 
     <CrudTable
-      ref="$table"
+      ref="tableRef"
       v-model:query-items="queryItems"
-      :columns="columns"
-      :get-data="api.getRoleList"
+      :get-data="roleApi.getList"
     >
       <template #queryBar>
-        <QueryBarItem label="角色名" :label-width="50">
-          <NInput
-            v-model:value="queryItems.role_name"
-            clearable
-            type="text"
-            placeholder="请输入角色名"
-            @keypress.enter="$table?.handleSearch()"
-          />
-        </QueryBarItem>
+        <el-input
+          v-model="queryItems.role_name"
+          clearable
+          class="w-52!"
+          :placeholder="t('views.role.roleNamePlaceholder')"
+        />
       </template>
+
+      <el-table-column :label="t('views.role.roleName')" min-width="150">
+        <template #default="{ row }">
+          <el-tag type="primary" effect="light">{{ row.name }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="desc" :label="t('views.role.roleDesc')" min-width="220" show-overflow-tooltip />
+      <el-table-column :label="t('views.role.createdAt')" min-width="170" align="center">
+        <template #default="{ row }">
+          {{ formatDateTime(row.created_at) }}
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('common.actions')" width="220" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="hasPerm('system:role:update')"
+            type="primary"
+            link
+            @click="handleEdit(row)"
+          >
+            {{ t('common.edit') }}
+          </el-button>
+          <el-popconfirm
+            v-if="hasPerm('system:role:delete')"
+            :title="t('common.deleteConfirm')"
+            @confirm="handleDelete({ role_id: row.id })"
+          >
+            <template #reference>
+              <el-button type="danger" link>
+                {{ t('common.delete') }}
+              </el-button>
+            </template>
+          </el-popconfirm>
+          <el-button
+            v-if="hasPerm('system:role:authorize')"
+            type="warning"
+            link
+            @click="router.push(`/system/role/authorize/${row.id}`)"
+          >
+            {{ t('views.role.authorize') }}
+          </el-button>
+        </template>
+      </el-table-column>
     </CrudTable>
 
-    <CrudModal
+    <CrudDialog
       v-model:visible="modalVisible"
       :title="modalTitle"
       :loading="modalLoading"
-      @save="handleSave"
+      @save="handleSave()"
     >
-      <NForm
-        ref="modalFormRef"
-        label-placement="left"
-        label-align="left"
-        :label-width="80"
+      <el-form
+        :ref="bindModalFormRef"
         :model="modalForm"
-        :disabled="modalAction === 'view'"
+        :rules="formRules"
+        label-width="105px"
       >
-        <NFormItem
-          label="角色名"
-          path="name"
-          :rule="{
-            required: true,
-            message: '请输入角色名称',
-            trigger: ['input', 'blur'],
-          }"
-        >
-          <NInput v-model:value="modalForm.name" placeholder="请输入角色名称" />
-        </NFormItem>
-        <NFormItem label="角色描述" path="desc">
-          <NInput v-model:value="modalForm.desc" placeholder="请输入角色描述" />
-        </NFormItem>
-      </NForm>
-    </CrudModal>
-  </CommonPage>
+        <el-form-item :label="t('views.role.roleName')" prop="name">
+          <el-input v-model="modalForm.name" clearable :placeholder="t('views.role.roleNamePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="t('views.role.roleDesc')" prop="desc">
+          <el-input
+            v-model="modalForm.desc"
+            type="textarea"
+            :rows="3"
+            :placeholder="t('views.role.roleDescPlaceholder')"
+          />
+        </el-form-item>
+      </el-form>
+    </CrudDialog>
+  </PageContainer>
 </template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import type { FormRules } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { roleApi } from '@/api'
+import CrudDialog from '@/components/crud/CrudDialog.vue'
+import CrudTable from '@/components/crud/CrudTable.vue'
+import AppIcon from '@/components/icon/AppIcon.vue'
+import PageContainer from '@/components/page/PageContainer.vue'
+import { useCrud } from '@/composables/useCrud'
+import { usePermission } from '@/composables/usePermission'
+import type { CrudTableExpose } from '@/types/crud'
+import type { RoleCreatePayload, RoleItem, RoleQuery, RoleUpdatePayload } from '@/types/system'
+import { formatDateTime } from '@/utils/format'
+
+defineOptions({ name: '角色管理' })
+
+interface RoleFormModel {
+  id?: number
+  name: string
+  desc: string
+}
+
+const { t } = useI18n()
+const router = useRouter()
+const { hasPerm } = usePermission()
+const tableRef = ref<CrudTableExpose<RoleItem> | null>(null)
+const queryItems = ref<RoleQuery>({})
+
+const {
+  modalVisible,
+  modalTitle,
+  modalLoading,
+  modalForm,
+  bindModalFormRef,
+  handleAdd,
+  handleEdit,
+  handleSave,
+  handleDelete,
+} = useCrud<RoleFormModel, RoleCreatePayload, RoleUpdatePayload, { role_id: number }>({
+  name: () => t('views.role.entityName'),
+  initForm: () => ({
+    name: '',
+    desc: '',
+  }),
+  doCreate: roleApi.create,
+  doUpdate: roleApi.update,
+  doDelete: roleApi.delete,
+  refresh: () => tableRef.value?.handleSearch(),
+})
+
+const formRules = computed<FormRules>(() => ({
+  name: [{ required: true, message: t('views.role.roleNameRequired'), trigger: 'blur' }],
+}))
+
+onMounted(() => {
+  void tableRef.value?.handleSearch()
+})
+</script>

@@ -1,83 +1,196 @@
-<script setup>
-import { computed, reactive, ref, watch } from 'vue'
-import {
-  NButton,
-  NCard,
-  NDrawer,
-  NDrawerContent,
-  NEmpty,
-  NForm,
-  NFormItem,
-  NInput,
-  NInputNumber,
-  NModal,
-  NPopconfirm,
-  NSpace,
-  NSpin,
-  NSwitch,
-  NTag,
-} from 'naive-ui'
-import TheIcon from '@/components/icon/TheIcon.vue'
-import { usePermission } from '@/composables'
-import api from '@/api'
+<template>
+  <el-drawer
+    v-model="visible"
+    :title="t('views.menuControls.drawerTitle', { name: pageMenu?.name ?? '' })"
+    size="760px"
+    destroy-on-close
+  >
+    <div v-loading="loading" class="space-y-6">
+      <section
+        v-for="section in CONTROL_SECTIONS"
+        :key="section.type"
+        class="rounded-xl border border-default bg-canvas p-4"
+      >
+        <div class="mb-3 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <h3 class="text-subtitle font-semibold text-fg">{{ t(section.titleKey) }}</h3>
+            <el-tag size="small" type="info">
+              {{ getSectionItems(section.type).length }}
+            </el-tag>
+          </div>
+          <el-button
+            v-permission="'system:menu:create'"
+            type="primary"
+            size="small"
+            @click="openAddControl(section.type)"
+          >
+            <AppIcon icon="material-symbols:add" size="xs" class="mr-1" />
+            {{ t(section.addBtnKey) }}
+          </el-button>
+        </div>
 
-const CONTROL_SECTIONS = [
+        <el-empty
+          v-if="getSectionItems(section.type).length === 0"
+          :description="t(section.emptyKey)"
+          :image-size="56"
+        />
+
+        <el-table v-else :data="getSectionItems(section.type)" border size="small" class="w-full">
+          <el-table-column prop="name" :label="t('views.menuControls.controlName')" min-width="120" />
+          <el-table-column prop="perms" :label="t('views.menuControls.perms')" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">
+              <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.perms }}</code>
+            </template>
+          </el-table-column>
+          <el-table-column prop="order" :label="t('views.menuControls.order')" width="70" align="center" />
+          <el-table-column :label="t('views.menuControls.active')" width="85" align="center">
+            <template #default="{ row }">
+              <el-switch
+                :model-value="row.is_active"
+                :loading="togglingId === row.id"
+                :disabled="!hasPerm('system:menu:update')"
+                @change="handleToggleActive(row as MenuItem)"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('common.actions')" width="130" align="center">
+            <template #default="{ row }">
+              <el-button
+                v-if="hasPerm('system:menu:update')"
+                type="primary"
+                link
+                @click="openEditControl(row as MenuItem)"
+              >
+                {{ t('common.edit') }}
+              </el-button>
+              <el-popconfirm
+                v-if="hasPerm('system:menu:delete')"
+                :title="t('common.deleteConfirm')"
+                @confirm="handleDeleteControl(row.id)"
+              >
+                <template #reference>
+                  <el-button type="danger" link>
+                    {{ t('common.delete') }}
+                  </el-button>
+                </template>
+              </el-popconfirm>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+    </div>
+
+    <CrudDialog
+      v-model:visible="formVisible"
+      :title="isEditing ? t('views.menuControls.editControl') : t(currentAddTitleKey)"
+      :loading="saving"
+      width="480px"
+      @save="handleSaveControl"
+    >
+      <el-form
+        ref="formRef"
+        :model="controlForm"
+        :rules="formRules"
+        label-width="100px"
+      >
+        <el-form-item :label="t('views.menuControls.controlName')" prop="name">
+          <el-input
+            v-model="controlForm.name"
+            clearable
+            :placeholder="t('views.menuControls.controlNamePlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.menuControls.perms')" prop="perms">
+          <el-input
+            v-model="controlForm.perms"
+            clearable
+            :placeholder="t('views.menuControls.permsPlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.menuControls.order')" prop="order">
+          <el-input-number
+            :model-value="controlForm.order"
+            :min="1"
+            @change="(val: number | undefined) => (controlForm.order = val ?? 1)"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.menuControls.active')" prop="is_active">
+          <el-switch
+            :model-value="controlForm.is_active"
+            @change="(val) => (controlForm.is_active = Boolean(val))"
+          />
+        </el-form-item>
+      </el-form>
+    </CrudDialog>
+  </el-drawer>
+</template>
+
+<script setup lang="ts">
+import { computed, reactive, ref, watch } from 'vue'
+import { ElLoading, type FormInstance, type FormRules } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { menuApi } from '@/api'
+import CrudDialog from '@/components/crud/CrudDialog.vue'
+import AppIcon from '@/components/icon/AppIcon.vue'
+import { usePermission } from '@/composables/usePermission'
+import type { MenuControlsData, MenuItem } from '@/types/system'
+import { feedback } from '@/utils/feedback'
+
+const vLoading = ElLoading.directive
+
+type ControlType = 'button' | 'tab'
+
+const PERMS_RE = /^[a-z][a-z0-9_]*(:[a-z0-9_-]+)+$/
+
+const CONTROL_SECTIONS: ReadonlyArray<{
+  type: ControlType
+  titleKey: string
+  addBtnKey: string
+  emptyKey: string
+}> = [
   {
     type: 'button',
-    title: '受控按钮',
-    typeLabel: '按钮',
-    addLabel: '新增按钮',
-    emptyText: '暂未注册受控按钮',
-    tagType: 'info',
-    permPlaceholder: '例如：system:user:create',
-    namePlaceholder: '例如：新增用户',
+    titleKey: 'views.menuControls.buttonSection',
+    addBtnKey: 'views.menuControls.addButton',
+    emptyKey: 'views.menuControls.emptyButtons',
   },
   {
     type: 'tab',
-    title: '受控 Tab 页签',
-    typeLabel: 'Tab 页签',
-    addLabel: '新增 Tab 页签',
-    emptyText: '暂未注册受控 Tab 页签',
-    tagType: 'warning',
-    permPlaceholder: '例如：system:role:tab:menu',
-    namePlaceholder: '例如：菜单权限页签',
+    titleKey: 'views.menuControls.tabSection',
+    addBtnKey: 'views.menuControls.addTab',
+    emptyKey: 'views.menuControls.emptyTabs',
   },
 ]
 
-const PERMS_REGEX = /^[a-z][a-z0-9_]*(:[a-z0-9_-]+)+$/
+const props = defineProps<{
+  pageMenu: MenuItem | null
+}>()
 
-const props = defineProps({
-  show: {
-    type: Boolean,
-    default: false,
-  },
-  pageMenu: {
-    type: Object,
-    default: null,
-  },
-})
+const visible = defineModel<boolean>('visible', { default: false })
+const emit = defineEmits<{
+  updated: []
+}>()
 
-const emit = defineEmits(['update:show', 'updated'])
+const { t } = useI18n()
 const { hasPerm } = usePermission()
 
-const drawerShow = computed({
-  get: () => props.show,
-  set: (val) => emit('update:show', val),
-})
-
 const loading = ref(false)
-const togglingId = ref(0)
-const controlsByType = reactive({
-  button: [],
-  tab: [],
-})
+const saving = ref(false)
+const togglingId = ref<number | null>(null)
+const controlsData = ref<MenuControlsData>({ buttons: [], tabs: [] })
 
-const modalVisible = ref(false)
-const modalMode = ref('add')
-const modalSaving = ref(false)
-const formRef = ref(null)
-const controlForm = ref({
-  id: undefined,
+const formVisible = ref(false)
+const isEditing = ref(false)
+const formRef = ref<FormInstance | null>(null)
+const controlForm = reactive<{
+  id?: number
+  menu_type: ControlType
+  parent_id: number
+  name: string
+  perms: string
+  order: number
+  is_active: boolean
+}>({
   menu_type: 'button',
   parent_id: 0,
   name: '',
@@ -86,277 +199,138 @@ const controlForm = ref({
   is_active: true,
 })
 
-const activeSectionMeta = computed(
-  () => CONTROL_SECTIONS.find((s) => s.type === controlForm.value.menu_type) || CONTROL_SECTIONS[0]
+const currentAddTitleKey = computed(() =>
+  controlForm.menu_type === 'tab' ? 'views.menuControls.addTab' : 'views.menuControls.addButton',
 )
 
-const modalTitle = computed(
-  () => `${modalMode.value === 'edit' ? '编辑' : '新增'}${activeSectionMeta.value.typeLabel}`
-)
-
-const formRules = {
-  name: [
-    {
-      required: true,
-      message: '请输入控件名称',
-      trigger: ['input', 'blur'],
-    },
-  ],
+const formRules = computed<FormRules>(() => ({
+  name: [{ required: true, message: t('views.menuControls.controlNameRequired'), trigger: 'blur' }],
   perms: [
+    { required: true, message: t('views.menuControls.permsRequired'), trigger: 'blur' },
     {
-      required: true,
-      message: '请输入权限标识',
-      trigger: ['input', 'blur'],
-    },
-    {
-      validator: (_, value) => {
-        if (!value || !PERMS_REGEX.test(value.trim())) {
-          return new Error('格式需为 module:page:action，如 system:user:create')
+      trigger: 'blur',
+      validator: (_rule, value: string, callback) => {
+        if (!PERMS_RE.test(value.trim())) {
+          callback(new Error(t('views.menuControls.permsInvalid')))
+          return
         }
-        return true
+        callback()
       },
-      trigger: ['input', 'blur'],
     },
   ],
+}))
+
+function getSectionItems(type: ControlType): MenuItem[] {
+  return type === 'button' ? controlsData.value.buttons : controlsData.value.tabs
 }
 
-async function fetchControls() {
+async function fetchControls(): Promise<void> {
   if (!props.pageMenu?.id) return
   loading.value = true
   try {
-    const res = await api.getMenuControls({ menu_id: props.pageMenu.id })
-    controlsByType.button = res.data.buttons || []
-    controlsByType.tab = res.data.tabs || []
+    const res = await menuApi.getControls({ menu_id: props.pageMenu.id })
+    controlsData.value = res.data
   } finally {
     loading.value = false
   }
 }
 
 watch(
-  () => [props.show, props.pageMenu?.id],
-  ([visible, menuId]) => {
-    if (visible && menuId) {
-      fetchControls()
+  () => [visible.value, props.pageMenu?.id] as const,
+  ([isOpen, menuId]) => {
+    if (isOpen && menuId) {
+      void fetchControls()
     }
-  }
+  },
 )
 
-function openAddModal(sectionType) {
-  modalMode.value = 'add'
-  const currentList = controlsByType[sectionType]
-  controlForm.value = {
-    id: undefined,
-    menu_type: sectionType,
-    parent_id: props.pageMenu.id,
-    name: '',
-    perms: '',
-    order: currentList.length + 1,
-    is_active: true,
-  }
-  modalVisible.value = true
+function openAddControl(type: ControlType): void {
+  if (!props.pageMenu) return
+  isEditing.value = false
+  const list = getSectionItems(type)
+  controlForm.id = undefined
+  controlForm.menu_type = type
+  controlForm.parent_id = props.pageMenu.id
+  controlForm.name = ''
+  controlForm.perms = ''
+  controlForm.order = list.length + 1
+  controlForm.is_active = true
+  formVisible.value = true
 }
 
-function openEditModal(item) {
-  modalMode.value = 'edit'
-  controlForm.value = {
-    id: item.id,
-    menu_type: item.menu_type,
-    parent_id: item.parent_id,
-    name: item.name,
-    perms: item.perms,
-    order: item.order ?? 1,
-    is_active: item.is_active ?? true,
-  }
-  modalVisible.value = true
+function openEditControl(row: MenuItem): void {
+  isEditing.value = true
+  controlForm.id = row.id
+  controlForm.menu_type = row.menu_type === 'tab' ? 'tab' : 'button'
+  controlForm.parent_id = row.parent_id
+  controlForm.name = row.name
+  controlForm.perms = row.perms ?? ''
+  controlForm.order = row.order
+  controlForm.is_active = row.is_active
+  formVisible.value = true
 }
 
-async function handleSaveControl() {
-  await formRef.value?.validate()
-  modalSaving.value = true
+async function handleSaveControl(): Promise<void> {
+  const formEl = formRef.value
+  if (!formEl) return
+  const valid = await formEl
+    .validate()
+    .then(() => true)
+    .catch(() => false)
+  if (!valid) return
+
+  saving.value = true
   try {
-    const payload = {
-      ...controlForm.value,
-      name: controlForm.value.name.trim(),
-      perms: controlForm.value.perms.trim(),
+    if (isEditing.value && controlForm.id) {
+      const res = await menuApi.update({
+        id: controlForm.id,
+        menu_type: controlForm.menu_type,
+        parent_id: controlForm.parent_id,
+        name: controlForm.name.trim(),
+        perms: controlForm.perms.trim(),
+        order: controlForm.order,
+        is_active: controlForm.is_active,
+      })
+      feedback.message.success(res.msg || t('common.updateSuccess'))
+    } else {
+      const res = await menuApi.create({
+        menu_type: controlForm.menu_type,
+        parent_id: controlForm.parent_id,
+        name: controlForm.name.trim(),
+        perms: controlForm.perms.trim(),
+        order: controlForm.order,
+        is_active: controlForm.is_active,
+      })
+      feedback.message.success(res.msg || t('common.createSuccess'))
     }
-    const isEdit = modalMode.value === 'edit'
-    const res = isEdit ? await api.updateMenu(payload) : await api.createMenu(payload)
-    $message?.success(res.msg || (isEdit ? '更新成功' : '新建成功'))
-    modalVisible.value = false
+    formVisible.value = false
     await fetchControls()
     emit('updated')
   } finally {
-    modalSaving.value = false
+    saving.value = false
   }
 }
 
-async function handleToggleActive(item, nextValue) {
-  togglingId.value = item.id
+async function handleToggleActive(row: MenuItem): Promise<void> {
+  togglingId.value = row.id
+  const nextActive = !row.is_active
   try {
-    const res = await api.updateMenu({ id: item.id, is_active: nextValue })
-    item.is_active = nextValue
-    $message?.success(res.msg || (nextValue ? '已激活' : '已停用'))
+    const res = await menuApi.update({
+      id: row.id,
+      is_active: nextActive,
+    })
+    row.is_active = nextActive
+    feedback.message.success(res.msg || t('views.menuControls.toggleSuccess'))
     emit('updated')
   } finally {
-    togglingId.value = 0
+    togglingId.value = null
   }
 }
 
-async function handleDeleteControl(item) {
-  const res = await api.deleteMenu({ id: item.id })
-  $message?.success(res.msg || '删除成功')
+async function handleDeleteControl(id: number): Promise<void> {
+  const res = await menuApi.delete({ id })
+  feedback.message.success(res.msg || t('common.deleteSuccess'))
   await fetchControls()
   emit('updated')
 }
 </script>
-
-<template>
-  <NDrawer v-model:show="drawerShow" placement="right" :width="760">
-    <NDrawerContent closable>
-      <template #header>
-        <div class="flex items-center gap-10">
-          <span>页面控件管理</span>
-          <NTag v-if="pageMenu" type="primary" size="small">
-            {{ pageMenu.name }}
-          </NTag>
-          <span v-if="pageMenu?.path" class="text-12 font-normal text-gray-400">
-            {{ pageMenu.path }}
-          </span>
-        </div>
-      </template>
-
-      <NSpin :show="loading">
-        <div class="flex flex-col gap-16">
-          <NCard
-            v-for="section in CONTROL_SECTIONS"
-            :key="section.type"
-            size="small"
-            :title="`${section.title}（${controlsByType[section.type].length}）`"
-          >
-            <template #header-extra>
-              <NButton
-                v-permission="'system:menu:create'"
-                size="small"
-                type="primary"
-                @click="openAddModal(section.type)"
-              >
-                <TheIcon icon="material-symbols:add" :size="16" class="mr-4" />
-                {{ section.addLabel }}
-              </NButton>
-            </template>
-
-            <NEmpty
-              v-if="controlsByType[section.type].length === 0"
-              :description="section.emptyText"
-              size="small"
-            />
-
-            <div v-else class="flex flex-col gap-8">
-              <div
-                v-for="item in controlsByType[section.type]"
-                :key="item.id"
-                class="flex items-center justify-between gap-12 border border-gray-200 rounded-6 px-12 py-8 dark:border-gray-700"
-              >
-                <div class="min-w-0 flex flex-1 items-center gap-10">
-                  <NTag :type="section.tagType" size="small" :bordered="false">
-                    #{{ item.order }}
-                  </NTag>
-                  <span class="font-500">{{ item.name }}</span>
-                  <NTag size="small" :bordered="true" class="font-mono">
-                    {{ item.perms }}
-                  </NTag>
-                  <NTag v-if="!item.is_active" type="error" size="small">已停用</NTag>
-                </div>
-
-                <NSpace align="center" :size="10">
-                  <NSwitch
-                    :value="item.is_active"
-                    size="small"
-                    :loading="togglingId === item.id"
-                    :disabled="!hasPerm('system:menu:update')"
-                    @update:value="(val) => handleToggleActive(item, val)"
-                  >
-                    <template #checked>激活</template>
-                    <template #unchecked>停用</template>
-                  </NSwitch>
-                  <NButton
-                    v-if="hasPerm('system:menu:update')"
-                    size="tiny"
-                    quaternary
-                    type="info"
-                    @click="openEditModal(item)"
-                  >
-                    编辑
-                  </NButton>
-                  <NPopconfirm
-                    v-if="hasPerm('system:menu:delete')"
-                    @positive-click="handleDeleteControl(item)"
-                  >
-                    <template #trigger>
-                      <NButton size="tiny" quaternary type="error">删除</NButton>
-                    </template>
-                    确定删除「{{ item.name }}」吗？
-                  </NPopconfirm>
-                </NSpace>
-              </div>
-            </div>
-          </NCard>
-        </div>
-      </NSpin>
-
-      <NModal
-        v-model:show="modalVisible"
-        preset="card"
-        style="width: 480px"
-        :title="modalTitle"
-        :mask-closable="false"
-      >
-        <NForm
-          ref="formRef"
-          :model="controlForm"
-          :rules="formRules"
-          label-placement="left"
-          label-align="left"
-          :label-width="90"
-        >
-          <NFormItem label="所属页面">
-            <NInput :value="pageMenu?.name || ''" disabled />
-          </NFormItem>
-          <NFormItem label="控件类型">
-            <NTag :type="activeSectionMeta.tagType" size="small">
-              {{ activeSectionMeta.typeLabel }}
-            </NTag>
-          </NFormItem>
-          <NFormItem label="控件名称" path="name">
-            <NInput
-              v-model:value="controlForm.name"
-              :placeholder="activeSectionMeta.namePlaceholder"
-              clearable
-            />
-          </NFormItem>
-          <NFormItem label="权限标识" path="perms">
-            <NInput
-              v-model:value="controlForm.perms"
-              :placeholder="activeSectionMeta.permPlaceholder"
-              clearable
-            />
-          </NFormItem>
-          <NFormItem label="显示排序" path="order">
-            <NInputNumber v-model:value="controlForm.order" :min="0" />
-          </NFormItem>
-          <NFormItem label="是否激活" path="is_active">
-            <NSwitch v-model:value="controlForm.is_active" />
-          </NFormItem>
-        </NForm>
-        <template #footer>
-          <div class="flex justify-end gap-10">
-            <NButton @click="modalVisible = false">取消</NButton>
-            <NButton type="primary" :loading="modalSaving" @click="handleSaveControl">
-              保存
-            </NButton>
-          </div>
-        </template>
-      </NModal>
-    </NDrawerContent>
-  </NDrawer>
-</template>

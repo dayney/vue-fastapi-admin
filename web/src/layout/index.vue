@@ -1,74 +1,66 @@
 <template>
-  <n-layout has-sider wh-full>
-    <n-layout-sider
-      bordered
-      collapse-mode="width"
-      :collapsed-width="64"
-      :width="220"
-      :native-scrollbar="false"
-      :collapsed="appStore.collapsed"
+  <div class="flex h-full w-full overflow-hidden bg-canvas">
+    <!-- 桌面端可折叠侧边栏 -->
+    <div
+      v-if="!isCompactScreen"
+      class="h-full shrink-0 border-r border-default bg-surface transition-all duration-200"
+      :class="appStore.collapsed ? 'w-16' : 'w-58'"
     >
-      <SideBar />
-    </n-layout-sider>
+      <SideBar :collapsed="appStore.collapsed" />
+    </div>
 
-    <article flex-col flex-1 overflow-hidden>
-      <header
-        class="flex items-center border-b bg-white px-15 bc-eee"
-        dark="bg-dark border-0"
-        :style="`height: ${header.height}px`"
-      >
-        <AppHeader />
-      </header>
-      <section v-if="tags.visible" hidden border-b bc-eee sm:block dark:border-0>
-        <AppTags :style="{ height: `${tags.height}px` }" />
-      </section>
-      <section flex-1 overflow-hidden bg-hex-f5f6fb dark:bg-hex-101014>
+    <!-- 窄屏/移动端抽屉侧边栏 -->
+    <el-drawer
+      v-else
+      v-model="mobileDrawerOpen"
+      direction="ltr"
+      :with-header="false"
+      size="232px"
+      class="p-0!"
+    >
+      <SideBar :collapsed="false" @navigate="mobileDrawerOpen = false" />
+    </el-drawer>
+
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <AppHeader @toggle-sidebar="handleToggleSidebar" />
+      <AppTags />
+      <main class="app-scroll min-h-0 flex-1">
         <AppMain />
-      </section>
-    </article>
-  </n-layout>
+      </main>
+    </div>
+  </div>
 </template>
 
-<script setup>
-import AppHeader from './components/header/index.vue'
-import SideBar from './components/sidebar/index.vue'
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
+import { useAppStore } from '@/stores'
+import AppHeader from './components/AppHeader.vue'
 import AppMain from './components/AppMain.vue'
-import AppTags from './components/tags/index.vue'
-import { useAppStore } from '@/store'
-import { header, tags } from '~/settings'
-
-// 移动端适配
-import { useBreakpoints } from '@vueuse/core'
+import AppTags from './components/AppTags.vue'
+import SideBar from './components/SideBar.vue'
 
 const appStore = useAppStore()
-const breakpointsEnum = {
-  xl: 1600,
-  lg: 1199,
-  md: 991,
-  sm: 666,
-  xs: 575,
+const breakpoints = useBreakpoints(breakpointsTailwind)
+const isCompactScreen = breakpoints.smaller('lg')
+const mobileDrawerOpen = ref(false)
+
+watch(
+  isCompactScreen,
+  (compact) => {
+    appStore.setFullScreen(!compact)
+    if (compact) {
+      mobileDrawerOpen.value = false
+    }
+  },
+  { immediate: true },
+)
+
+function handleToggleSidebar(): void {
+  if (isCompactScreen.value) {
+    mobileDrawerOpen.value = !mobileDrawerOpen.value
+  } else {
+    appStore.switchCollapsed()
+  }
 }
-const breakpoints = reactive(useBreakpoints(breakpointsEnum))
-const isMobile = breakpoints.smaller('sm')
-const isPad = breakpoints.between('sm', 'md')
-const isPC = breakpoints.greater('md')
-watchEffect(() => {
-  if (isMobile.value) {
-    // Mobile
-    appStore.setCollapsed(true)
-    appStore.setFullScreen(false)
-  }
-
-  if (isPad.value) {
-    // IPad
-    appStore.setCollapsed(true)
-    appStore.setFullScreen(false)
-  }
-
-  if (isPC.value) {
-    // PC
-    appStore.setCollapsed(false)
-    appStore.setFullScreen(true)
-  }
-})
 </script>

@@ -1,3 +1,14 @@
 allowBuilds:
   esbuild: true
   vue-demi: true
+  '@tailwindcss/oxide': true
+  lightningcss: true
+minimumReleaseAgeExclude:
+  - '@intlify/core-base@11.5.2'
+  - '@intlify/devtools-types@11.5.2'
+  - '@intlify/message-compiler@11.5.2'
+  - '@intlify/shared@11.5.2'
+  - '@vue/language-core@3.4.2'
+  - vite@8.4.4
+  - vue-i18n@11.5.2
+  - vue-tsc@3.4.2

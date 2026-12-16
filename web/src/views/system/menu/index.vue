@@ -1,446 +1,394 @@
-<script setup>
-import { h, onMounted, ref } from 'vue'
-import {
-  NButton,
-  NForm,
-  NFormItem,
-  NInput,
-  NInputNumber,
-  NPopconfirm,
-  NSpace,
-  NSwitch,
-  NTreeSelect,
-  NRadio,
-  NRadioGroup,
-  NTag,
-} from 'naive-ui'
+<template>
+  <PageContainer :title="t('views.menu.title')">
+    <template #action>
+      <el-button
+        v-permission="'system:menu:create'"
+        type="primary"
+        @click="handleOpenAddRoot"
+      >
+        <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
+        {{ t('views.menu.createRootMenu') }}
+      </el-button>
+    </template>
 
-import CommonPage from '@/components/page/CommonPage.vue'
-import CrudModal from '@/components/table/CrudModal.vue'
-import CrudTable from '@/components/table/CrudTable.vue'
+    <CrudTable
+      ref="tableRef"
+      :is-pagination="false"
+      :get-data="menuApi.getList"
+      @data-change="handleTableDataChange"
+    >
+      <el-table-column prop="id" label="ID" width="68" align="center" />
+      <el-table-column prop="name" :label="t('views.menu.menuName')" min-width="140" show-overflow-tooltip />
+      <el-table-column :label="t('views.menu.menuType')" width="90" align="center">
+        <template #default="{ row }">
+          <el-tag :type="row.menu_type === 'catalog' ? 'primary' : 'success'" size="small">
+            {{ row.menu_type === 'catalog' ? t('views.menu.catalog') : t('views.menu.menu') }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.menu.icon')" width="72" align="center">
+        <template #default="{ row }">
+          <AppIcon v-if="row.icon" :icon="row.icon" size="lg" class="text-fg-secondary" />
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column prop="order" :label="t('views.menu.order')" width="70" align="center" />
+      <el-table-column prop="path" :label="t('views.menu.path')" min-width="130" show-overflow-tooltip />
+      <el-table-column prop="redirect" :label="t('views.menu.redirect')" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="component" :label="t('views.menu.component')" min-width="140" show-overflow-tooltip />
+      <el-table-column :label="t('views.menu.controls')" min-width="150" align="center">
+        <template #default="{ row }">
+          <div v-if="row.menu_type === 'menu'" class="flex items-center justify-center gap-1.5">
+            <el-tag size="small" type="primary" effect="light">
+              {{ t('views.menu.buttonCount', { count: row.button_count ?? 0 }) }}
+            </el-tag>
+            <el-tag size="small" type="warning" effect="light">
+              {{ t('views.menu.tabCount', { count: row.tab_count ?? 0 }) }}
+            </el-tag>
+          </div>
+          <span v-else class="text-fg-muted">-</span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.menu.active')" width="78" align="center">
+        <template #default="{ row }">
+          <el-switch
+            :model-value="row.is_active"
+            :loading="switchingKey === `${row.id}-is_active`"
+            :disabled="!hasPerm('system:menu:update')"
+            @change="handleToggleSwitch(row as MenuItem, 'is_active')"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.menu.keepalive')" width="78" align="center">
+        <template #default="{ row }">
+          <el-switch
+            :model-value="row.keepalive"
+            :loading="switchingKey === `${row.id}-keepalive`"
+            :disabled="!hasPerm('system:menu:update')"
+            @change="handleToggleSwitch(row as MenuItem, 'keepalive')"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.menu.hidden')" width="78" align="center">
+        <template #default="{ row }">
+          <el-switch
+            :model-value="row.is_hidden"
+            :loading="switchingKey === `${row.id}-is_hidden`"
+            :disabled="!hasPerm('system:menu:update')"
+            @change="handleToggleSwitch(row as MenuItem, 'is_hidden')"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.menu.createdAt')" min-width="155" align="center">
+        <template #default="{ row }">
+          {{ formatDateTime(row.created_at) }}
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('common.actions')" width="240" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="row.menu_type !== 'menu' && hasPerm('system:menu:create')"
+            type="primary"
+            link
+            @click="handleOpenAddChild(row as MenuItem)"
+          >
+            {{ t('views.menu.addChild') }}
+          </el-button>
+          <el-button
+            v-if="row.menu_type === 'menu'"
+            type="warning"
+            link
+            @click="openControlsDrawer(row as MenuItem)"
+          >
+            {{ t('views.menu.manageControls') }}
+          </el-button>
+          <el-button
+            v-if="hasPerm('system:menu:update')"
+            type="primary"
+            link
+            @click="handleOpenEdit(row as MenuItem)"
+          >
+            {{ t('common.edit') }}
+          </el-button>
+          <el-popconfirm
+            v-if="!row.children?.length && hasPerm('system:menu:delete')"
+            :title="t('common.deleteConfirm')"
+            @confirm="handleDelete({ id: row.id })"
+          >
+            <template #reference>
+              <el-button type="danger" link>
+                {{ t('common.delete') }}
+              </el-button>
+            </template>
+          </el-popconfirm>
+        </template>
+      </el-table-column>
+    </CrudTable>
+
+    <CrudDialog
+      v-model:visible="modalVisible"
+      :title="modalTitle"
+      :loading="modalLoading"
+      width="620px"
+      @save="handleSave()"
+    >
+      <el-form
+        :ref="bindModalFormRef"
+        :model="modalForm"
+        :rules="formRules"
+        label-width="110px"
+      >
+        <el-form-item :label="t('views.menu.menuType')" prop="menu_type">
+          <el-radio-group
+            :model-value="modalForm.menu_type"
+            @change="(val) => (modalForm.menu_type = val as MenuType)"
+          >
+            <el-radio value="catalog">{{ t('views.menu.catalog') }}</el-radio>
+            <el-radio value="menu">{{ t('views.menu.menu') }}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item :label="t('views.menu.parentMenu')" prop="parent_id">
+          <AppTreeSelect
+            :model-value="modalForm.parent_id"
+            :data="parentTreeOptions"
+            @update:model-value="(val) => (modalForm.parent_id = val ?? 0)"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.menu.menuName')" prop="name">
+          <el-input v-model="modalForm.name" clearable :placeholder="t('views.menu.menuNamePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="t('views.menu.path')" prop="path">
+          <el-input v-model="modalForm.path" clearable :placeholder="t('views.menu.pathPlaceholder')" />
+        </el-form-item>
+        <el-form-item v-if="modalForm.menu_type === 'menu'" :label="t('views.menu.component')" prop="component">
+          <el-input v-model="modalForm.component" clearable :placeholder="t('views.menu.componentPlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="t('views.menu.redirect')" prop="redirect">
+          <el-input
+            v-model="modalForm.redirect"
+            clearable
+            :disabled="modalForm.parent_id !== 0"
+            :placeholder="t('views.menu.redirectPlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.menu.icon')" prop="icon">
+          <IconPicker v-model="modalForm.icon" />
+        </el-form-item>
+        <el-form-item :label="t('views.menu.order')" prop="order">
+          <el-input-number
+            :model-value="modalForm.order"
+            :min="1"
+            @change="(val: number | undefined) => (modalForm.order = val ?? 1)"
+          />
+        </el-form-item>
+        <div class="grid grid-cols-3 gap-4">
+          <el-form-item :label="t('views.menu.active')" prop="is_active">
+            <el-switch
+              :model-value="modalForm.is_active"
+              @change="(val) => (modalForm.is_active = Boolean(val))"
+            />
+          </el-form-item>
+          <el-form-item :label="t('views.menu.keepalive')" prop="keepalive">
+            <el-switch
+              :model-value="modalForm.keepalive"
+              @change="(val) => (modalForm.keepalive = Boolean(val))"
+            />
+          </el-form-item>
+          <el-form-item :label="t('views.menu.hidden')" prop="is_hidden">
+            <el-switch
+              :model-value="modalForm.is_hidden"
+              @change="(val) => (modalForm.is_hidden = Boolean(val))"
+            />
+          </el-form-item>
+        </div>
+      </el-form>
+    </CrudDialog>
+
+    <PageControlsDrawer
+      v-model:visible="controlsDrawerVisible"
+      :page-menu="activePageMenu"
+      @updated="tableRef?.reload()"
+    />
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import type { FormRules } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { menuApi } from '@/api'
+import CrudDialog from '@/components/crud/CrudDialog.vue'
+import CrudTable from '@/components/crud/CrudTable.vue'
+import AppTreeSelect from '@/components/form/AppTreeSelect.vue'
+import AppIcon from '@/components/icon/AppIcon.vue'
 import IconPicker from '@/components/icon/IconPicker.vue'
-import TheIcon from '@/components/icon/TheIcon.vue'
+import PageContainer from '@/components/page/PageContainer.vue'
+import { useCrud } from '@/composables/useCrud'
+import { usePermission } from '@/composables/usePermission'
+import type { CrudTableExpose } from '@/types/crud'
+import type {
+  MenuItem,
+  MenuType,
+} from '@/types/system'
+import { feedback } from '@/utils/feedback'
+import { formatDateTime } from '@/utils/format'
 import PageControlsDrawer from './components/PageControlsDrawer.vue'
-
-import { formatDate, renderIcon } from '@/utils'
-import { useCRUD, usePermission } from '@/composables'
-import api from '@/api'
 
 defineOptions({ name: '菜单管理' })
 
-const $table = ref(null)
-const queryItems = ref({})
-const { hasPerm } = usePermission()
-const controlsDrawerVisible = ref(false)
-const activePageMenu = ref(null)
-
-// 表单初始化内容
-const initForm = {
-  order: 1,
-  keepalive: true,
-  is_active: true,
+interface MenuFormModel {
+  id?: number
+  menu_type: MenuType
+  parent_id: number
+  name: string
+  path: string
+  component: string
+  redirect: string
+  icon: string
+  order: number
+  is_active: boolean
+  keepalive: boolean
+  is_hidden: boolean
 }
+
+const { t } = useI18n()
+const { hasPerm } = usePermission()
+const tableRef = ref<CrudTableExpose<MenuItem> | null>(null)
+const menuTree = ref<MenuItem[]>([])
+const switchingKey = ref<string | null>(null)
+
+const controlsDrawerVisible = ref(false)
+const activePageMenu = ref<MenuItem | null>(null)
 
 const {
   modalVisible,
   modalTitle,
   modalLoading,
+  modalForm,
+  bindModalFormRef,
   handleAdd,
-  handleDelete,
   handleEdit,
   handleSave,
-  modalForm,
-  modalFormRef,
-} = useCRUD({
-  name: '菜单',
-  initForm,
-  doCreate: api.createMenu,
-  doDelete: api.deleteMenu,
-  doUpdate: api.updateMenu,
-  refresh: () => $table.value?.handleSearch(),
+  handleDelete,
+} = useCrud<MenuFormModel, MenuFormModel, MenuFormModel, { id: number }>({
+  name: () => t('views.menu.entityName'),
+  initForm: () => ({
+    menu_type: 'catalog',
+    parent_id: 0,
+    name: '',
+    path: '',
+    component: '',
+    redirect: '',
+    icon: '',
+    order: 1,
+    is_active: true,
+    keepalive: false,
+    is_hidden: false,
+  }),
+  doCreate: (form: MenuFormModel) =>
+    menuApi.create({
+      menu_type: form.menu_type,
+      parent_id: form.parent_id,
+      name: form.name.trim(),
+      path: form.path.trim(),
+      component: form.menu_type === 'menu' ? form.component.trim() : 'Layout',
+      redirect: form.redirect ? form.redirect.trim() : null,
+      icon: form.icon || null,
+      order: form.order,
+      is_active: form.is_active,
+      keepalive: form.keepalive,
+      is_hidden: form.is_hidden,
+    }),
+  doUpdate: (form: MenuFormModel) =>
+    menuApi.update({
+      id: form.id!,
+      menu_type: form.menu_type,
+      parent_id: form.parent_id,
+      name: form.name.trim(),
+      path: form.path.trim(),
+      component: form.menu_type === 'menu' ? form.component.trim() : 'Layout',
+      redirect: form.redirect ? form.redirect.trim() : null,
+      icon: form.icon || null,
+      order: form.order,
+      is_active: form.is_active,
+      keepalive: form.keepalive,
+      is_hidden: form.is_hidden,
+    }),
+  doDelete: menuApi.delete,
+  refresh: () => tableRef.value?.handleSearch(),
 })
+
+const parentTreeOptions = computed(() => [
+  { id: 0, name: t('views.menu.rootDir'), children: menuTree.value },
+])
+
+const formRules = computed<FormRules>(() => ({
+  name: [{ required: true, message: t('views.menu.menuNameRequired'), trigger: 'blur' }],
+  path: [{ required: true, message: t('views.menu.pathRequired'), trigger: 'blur' }],
+  component: [{ required: true, message: t('views.menu.componentRequired'), trigger: 'blur' }],
+}))
+
+function handleTableDataChange(rows: MenuItem[]): void {
+  menuTree.value = rows
+}
+
+function handleOpenAddRoot(): void {
+  handleAdd({
+    menu_type: 'catalog',
+    parent_id: 0,
+  })
+}
+
+function handleOpenAddChild(row: MenuItem): void {
+  handleAdd({
+    menu_type: 'menu',
+    parent_id: row.id,
+  })
+}
+
+function handleOpenEdit(row: MenuItem): void {
+  handleEdit({
+    id: row.id,
+    menu_type: row.menu_type,
+    parent_id: row.parent_id,
+    name: row.name,
+    path: row.path,
+    component: row.component,
+    redirect: row.redirect ?? '',
+    icon: row.icon ?? '',
+    order: row.order,
+    is_active: row.is_active,
+    keepalive: row.keepalive,
+    is_hidden: row.is_hidden,
+  })
+}
+
+function openControlsDrawer(row: MenuItem): void {
+  activePageMenu.value = row
+  controlsDrawerVisible.value = true
+}
+
+// ⚠️ [Bug Fix] 原逻辑仅 is_active 开关受权限控制，keepalive 与 is_hidden 未受 system:menu:update 控制
+// 修复：三个行内状态开关统一受 hasPerm('system:menu:update') 禁用控制，并带独立 loading 反馈
+async function handleToggleSwitch(
+  row: MenuItem,
+  field: 'is_active' | 'keepalive' | 'is_hidden',
+): Promise<void> {
+  switchingKey.value = `${row.id}-${field}`
+  const nextValue = !row[field]
+  try {
+    const res = await menuApi.update({
+      id: row.id,
+      [field]: nextValue,
+    })
+    row[field] = nextValue
+    feedback.message.success(res.msg || t('common.updateSuccess'))
+  } finally {
+    switchingKey.value = null
+  }
+}
 
 onMounted(() => {
-  $table.value?.handleSearch()
-  getTreeSelect()
+  void tableRef.value?.handleSearch()
 })
-
-// 是否展示 "菜单类型"
-const showMenuType = ref(false)
-const menuOptions = ref([])
-
-const columns = [
-  { title: 'ID', key: 'id', width: 50, ellipsis: { tooltip: true }, align: 'center' },
-  { title: '菜单名称', key: 'name', width: 80, ellipsis: { tooltip: true }, align: 'center' },
-  {
-    title: '菜单类型',
-    key: 'menu_type',
-    width: 80,
-    align: 'center',
-    ellipsis: { tooltip: true },
-    render(row) {
-      let round = false
-      let bordered = false
-      if (row.menu_type === 'catalog') {
-        bordered = true
-        round = false
-      } else if (row.menu_type === 'menu') {
-        bordered = false
-        round = true
-      }
-      return h(
-        NTag,
-        { type: 'primary', round: round, bordered: bordered },
-        { default: () => (row.menu_type === 'catalog' ? '目录' : '菜单') }
-      )
-    },
-  },
-  {
-    title: '图标',
-    key: 'icon',
-    width: 40,
-    align: 'center',
-    render(row) {
-      return h(TheIcon, { icon: row.icon, size: 20 })
-    },
-  },
-  { title: '排序', key: 'order', width: 40, ellipsis: { tooltip: true }, align: 'center' },
-  { title: '访问路径', key: 'path', width: 80, ellipsis: { tooltip: true }, align: 'center' },
-  { title: '跳转路径', key: 'redirect', width: 80, ellipsis: { tooltip: true }, align: 'center' },
-  { title: '组件路径', key: 'component', width: 80, ellipsis: { tooltip: true }, align: 'center' },
-  {
-    title: '受控控件',
-    key: 'controls_summary',
-    width: 110,
-    align: 'center',
-    render(row) {
-      if (row.menu_type !== 'menu') {
-        return h('span', { class: 'text-gray-400' }, '—')
-      }
-      return h(
-        NSpace,
-        { justify: 'center', size: 4 },
-        {
-          default: () => [
-            h(
-              NTag,
-              { size: 'small', type: 'info', bordered: false },
-              { default: () => `${row.button_count ?? 0} 按钮` }
-            ),
-            h(
-              NTag,
-              { size: 'small', type: 'warning', bordered: false },
-              { default: () => `${row.tab_count ?? 0} 页签` }
-            ),
-          ],
-        }
-      )
-    },
-  },
-  {
-    title: '激活',
-    key: 'is_active',
-    width: 50,
-    align: 'center',
-    render(row) {
-      return h(NSwitch, {
-        size: 'small',
-        rubberBand: false,
-        value: row.is_active,
-        disabled: !hasPerm('system:menu:update'),
-        onUpdateValue: () => handleUpdateActive(row),
-      })
-    },
-  },
-  {
-    title: '保活',
-    key: 'keepalive',
-    width: 40,
-    align: 'center',
-    render(row) {
-      return h(NSwitch, {
-        size: 'small',
-        rubberBand: false,
-        value: row.keepalive,
-        onUpdateValue: () => handleUpdateKeepalive(row),
-      })
-    },
-  },
-  {
-    title: '隐藏',
-    key: 'is_hidden',
-    width: 40,
-    align: 'center',
-    render(row) {
-      return h(NSwitch, {
-        size: 'small',
-        rubberBand: false,
-        value: row.is_hidden,
-        onUpdateValue: () => handleUpdateHidden(row),
-      })
-    },
-  },
-  {
-    title: '创建日期',
-    key: 'created_at',
-    width: 80,
-    align: 'center',
-    render(row) {
-      return h('span', formatDate(row.created_at))
-    },
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 165,
-    align: 'center',
-    fixed: 'right',
-    render(row) {
-      return [
-        row.menu_type !== 'menu' &&
-          hasPerm('system:menu:create') &&
-          h(
-            NButton,
-            {
-              size: 'tiny',
-              quaternary: true,
-              type: 'primary',
-              onClick: () => {
-                initForm.parent_id = row.id
-                initForm.menu_type = 'menu'
-                showMenuType.value = false
-                handleAdd()
-              },
-            },
-            { default: () => '子菜单', icon: renderIcon('material-symbols:add', { size: 16 }) }
-          ),
-        row.menu_type === 'menu' &&
-          h(
-            NButton,
-            {
-              size: 'tiny',
-              quaternary: true,
-              type: 'warning',
-              onClick: () => {
-                activePageMenu.value = row
-                controlsDrawerVisible.value = true
-              },
-            },
-            {
-              default: () => '控件管理',
-              icon: renderIcon('material-symbols:tune', { size: 16 }),
-            }
-          ),
-        hasPerm('system:menu:update') &&
-          h(
-            NButton,
-            {
-              size: 'tiny',
-              quaternary: true,
-              type: 'info',
-              onClick: () => {
-                showMenuType.value = false
-                handleEdit(row)
-              },
-            },
-            {
-              default: () => '编辑',
-              icon: renderIcon('material-symbols:edit-outline', { size: 16 }),
-            }
-          ),
-        (!row.children || row.children.length === 0) &&
-          hasPerm('system:menu:delete') &&
-          h(
-            NPopconfirm,
-            {
-              onPositiveClick: () => handleDelete({ id: row.id }, false),
-            },
-            {
-              trigger: () =>
-                h(
-                  NButton,
-                  {
-                    size: 'tiny',
-                    quaternary: true,
-                    type: 'error',
-                  },
-                  {
-                    default: () => '删除',
-                    icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
-                  }
-                ),
-              default: () => h('div', {}, '确定删除该菜单吗?'),
-            }
-          ),
-      ].filter(Boolean)
-    },
-  },
-]
-
-// 修改是否激活
-async function handleUpdateActive(row) {
-  if (!row.id) return
-  const nextVal = !row.is_active
-  const res = await api.updateMenu({ id: row.id, is_active: nextVal })
-  row.is_active = nextVal
-  $message?.success(res.msg || (nextVal ? '已激活' : '已停用'))
-}
-
-// 修改是否keepalive
-async function handleUpdateKeepalive(row) {
-  if (!row.id) return
-  row.publishing = true
-  const nextVal = !row.keepalive
-  const res = await api.updateMenu({ id: row.id, keepalive: nextVal })
-  row.keepalive = nextVal
-  row.publishing = false
-  $message?.success(res.msg || (row.keepalive ? '已开启' : '已关闭'))
-}
-
-// 修改是否隐藏
-async function handleUpdateHidden(row) {
-  if (!row.id) return
-  row.publishing = true
-  const nextVal = !row.is_hidden
-  const res = await api.updateMenu({ id: row.id, is_hidden: nextVal })
-  row.is_hidden = nextVal
-  row.publishing = false
-  $message?.success(res.msg || (row.is_hidden ? '已隐藏' : '已取消隐藏'))
-}
-
-// 新增菜单(可选目录)
-function handleClickAdd() {
-  initForm.parent_id = 0
-  initForm.menu_type = 'catalog'
-  initForm.is_hidden = false
-  initForm.is_active = true
-  initForm.order = 1
-  initForm.keepalive = true
-  showMenuType.value = true
-  handleAdd()
-}
-
-function handleControlsUpdated() {
-  $table.value?.handleSearch()
-}
-
-async function getTreeSelect() {
-  const { data } = await api.getMenus()
-  const menu = { id: 0, name: '根目录', children: [] }
-  menu.children = data
-  menuOptions.value = [menu]
-}
 </script>
-
-<template>
-  <!-- 业务页面 -->
-  <CommonPage show-footer title="菜单列表">
-    <template #action>
-      <NButton v-permission="'system:menu:create'" type="primary" @click="handleClickAdd">
-        <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建根菜单
-      </NButton>
-    </template>
-
-    <!-- 表格 -->
-    <CrudTable
-      ref="$table"
-      v-model:query-items="queryItems"
-      :is-pagination="false"
-      :columns="columns"
-      :get-data="api.getMenus"
-      :single-line="true"
-    >
-    </CrudTable>
-
-    <!-- 新增/编辑/查看 弹窗 -->
-    <CrudModal
-      v-model:visible="modalVisible"
-      :title="modalTitle"
-      :loading="modalLoading"
-      @save="handleSave(getTreeSelect)"
-    >
-      <!-- 表单 -->
-      <NForm
-        ref="modalFormRef"
-        label-placement="left"
-        label-align="left"
-        :label-width="80"
-        :model="modalForm"
-      >
-        <NFormItem label="菜单类型" path="menu_type">
-          <NRadioGroup v-model:value="modalForm.menu_type">
-            <NRadio label="目录" value="catalog" />
-            <NRadio label="菜单" value="menu" />
-          </NRadioGroup>
-        </NFormItem>
-        <NFormItem label="上级菜单" path="parent_id">
-          <NTreeSelect
-            v-model:value="modalForm.parent_id"
-            key-field="id"
-            label-field="name"
-            :options="menuOptions"
-            default-expand-all="true"
-          />
-        </NFormItem>
-        <NFormItem
-          label="菜单名称"
-          path="name"
-          :rule="{
-            required: true,
-            message: '请输入唯一菜单名称',
-            trigger: ['input', 'blur'],
-          }"
-        >
-          <NInput v-model:value="modalForm.name" placeholder="请输入唯一菜单名称" />
-        </NFormItem>
-        <NFormItem
-          label="访问路径"
-          path="path"
-          :rule="{
-            required: true,
-            message: '请输入访问路径',
-            trigger: ['blur'],
-          }"
-        >
-          <NInput v-model:value="modalForm.path" placeholder="请输入访问路径" />
-        </NFormItem>
-        <NFormItem v-if="modalForm.menu_type === 'menu'" label="组件路径" path="component">
-          <NInput
-            v-model:value="modalForm.component"
-            placeholder="请输入组件路径，例如：/system/user"
-          />
-        </NFormItem>
-        <NFormItem label="跳转路径" path="redirect">
-          <NInput
-            v-model:value="modalForm.redirect"
-            :disabled="modalForm.parent_id !== 0"
-            :placeholder="
-              modalForm.parent_id !== 0 ? '只有一级菜单可以设置跳转路径' : '请输入跳转路径'
-            "
-          />
-        </NFormItem>
-        <NFormItem label="菜单图标" path="icon">
-          <IconPicker v-model:value="modalForm.icon" />
-        </NFormItem>
-        <NFormItem label="显示排序" path="order">
-          <NInputNumber v-model:value="modalForm.order" :min="1" />
-        </NFormItem>
-        <NFormItem label="是否激活" path="is_active">
-          <NSwitch v-model:value="modalForm.is_active" />
-        </NFormItem>
-        <NFormItem label="是否隐藏" path="is_hidden">
-          <NSwitch v-model:value="modalForm.is_hidden" />
-        </NFormItem>
-        <NFormItem label="KeepAlive" path="keepalive">
-          <NSwitch v-model:value="modalForm.keepalive" />
-        </NFormItem>
-      </NForm>
-    </CrudModal>
-
-    <PageControlsDrawer
-      v-model:show="controlsDrawerVisible"
-      :page-menu="activePageMenu"
-      @updated="handleControlsUpdated"
-    />
-  </CommonPage>
-</template>

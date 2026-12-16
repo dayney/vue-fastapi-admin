@@ -1,235 +1,215 @@
-<script setup>
-import { computed, h, onMounted, ref } from 'vue'
-import { NButton, NForm, NFormItem, NInput, NInputNumber, NPopconfirm, NTreeSelect } from 'naive-ui'
+<template>
+  <PageContainer :title="t('views.dept.title')">
+    <template #action>
+      <el-button
+        v-permission="'system:dept:create'"
+        type="primary"
+        @click="handleAdd()"
+      >
+        <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
+        {{ t('views.dept.createDept') }}
+      </el-button>
+    </template>
 
-import CommonPage from '@/components/page/CommonPage.vue'
-import QueryBarItem from '@/components/query-bar/QueryBarItem.vue'
-import CrudModal from '@/components/table/CrudModal.vue'
-import CrudTable from '@/components/table/CrudTable.vue'
-import TheIcon from '@/components/icon/TheIcon.vue'
+    <CrudTable
+      ref="tableRef"
+      v-model:query-items="queryItems"
+      :is-pagination="false"
+      default-expand-all
+      :get-data="deptApi.getList"
+    >
+      <template #queryBar>
+        <el-input
+          v-model="queryItems.name"
+          clearable
+          class="w-52!"
+          :placeholder="t('views.dept.deptNamePlaceholder')"
+        />
+      </template>
 
-import { renderIcon } from '@/utils'
-import { useCRUD, usePermission } from '@/composables'
-import { useUserStore } from '@/store'
-import api from '@/api'
+      <el-table-column prop="name" :label="t('views.dept.deptName')" min-width="200" />
+      <el-table-column prop="desc" :label="t('views.dept.desc')" min-width="220" show-overflow-tooltip />
+      <el-table-column prop="order" :label="t('views.dept.order')" width="90" align="center" />
+      <el-table-column :label="t('common.actions')" width="150" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="hasPerm('system:dept:update')"
+            type="primary"
+            link
+            @click="handleEdit(row)"
+          >
+            {{ t('common.edit') }}
+          </el-button>
+          <el-popconfirm
+            v-if="hasPerm('system:dept:delete')"
+            :title="t('common.deleteConfirm')"
+            @confirm="handleDelete({ dept_id: row.id })"
+          >
+            <template #reference>
+              <el-button type="danger" link>
+                {{ t('common.delete') }}
+              </el-button>
+            </template>
+          </el-popconfirm>
+        </template>
+      </el-table-column>
+    </CrudTable>
+
+    <CrudDialog
+      v-model:visible="modalVisible"
+      :title="modalTitle"
+      :loading="modalLoading"
+      @save="handleSave(loadDeptTree)"
+    >
+      <el-form
+        :ref="bindModalFormRef"
+        :model="modalForm"
+        :rules="formRules"
+        label-width="110px"
+      >
+        <el-form-item :label="t('views.dept.parentDept')" prop="parent_id">
+          <AppTreeSelect
+            :model-value="modalForm.parent_id"
+            :data="selectableDeptOptions"
+            :disabled="isParentDeptDisabled"
+            @update:model-value="(val) => (modalForm.parent_id = val ?? 0)"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.dept.deptName')" prop="name">
+          <el-input v-model="modalForm.name" clearable :placeholder="t('views.dept.deptNamePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="t('views.dept.desc')" prop="desc">
+          <el-input
+            v-model="modalForm.desc"
+            type="textarea"
+            :rows="3"
+            :placeholder="t('views.dept.descPlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('views.dept.order')" prop="order">
+          <el-input-number
+            :model-value="modalForm.order"
+            :min="0"
+            @change="(val: number | undefined) => (modalForm.order = val ?? 0)"
+          />
+        </el-form-item>
+      </el-form>
+    </CrudDialog>
+  </PageContainer>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import type { FormRules } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import { deptApi } from '@/api'
+import CrudDialog from '@/components/crud/CrudDialog.vue'
+import CrudTable from '@/components/crud/CrudTable.vue'
+import AppTreeSelect from '@/components/form/AppTreeSelect.vue'
+import AppIcon from '@/components/icon/AppIcon.vue'
+import PageContainer from '@/components/page/PageContainer.vue'
+import { useCrud } from '@/composables/useCrud'
+import { usePermission } from '@/composables/usePermission'
+import { useUserStore } from '@/stores'
+import type { CrudTableExpose } from '@/types/crud'
+import type {
+  DeptCreatePayload,
+  DeptItem,
+  DeptQuery,
+  DeptUpdatePayload,
+} from '@/types/system'
 
 defineOptions({ name: '部门管理' })
 
-const $table = ref(null)
-const queryItems = ref({})
+interface DeptTreeOption {
+  id: number
+  name: string
+  disabled?: boolean
+  children?: DeptTreeOption[]
+}
+
+interface DeptFormModel {
+  id?: number
+  name: string
+  desc: string
+  order: number
+  parent_id: number
+}
+
+const { t } = useI18n()
 const { hasPerm } = usePermission()
 const userStore = useUserStore()
+const tableRef = ref<CrudTableExpose<DeptItem> | null>(null)
+const queryItems = ref<DeptQuery>({})
+const deptTree = ref<DeptItem[]>([])
 
 const {
   modalVisible,
   modalAction,
   modalTitle,
   modalLoading,
-  handleSave,
   modalForm,
-  modalFormRef,
-  handleEdit,
-  handleDelete,
+  bindModalFormRef,
   handleAdd,
-} = useCRUD({
-  // ⚠️ [Bug Fix] 原弹窗标题名称硬编码为 'API'，导致新增/编辑部门时错误显示「新增API / 编辑API」
-  // 原因：从 API 管理页面复制 useCRUD 配置时未修改 name 字段
-  // 修复：将 name 修正为 '部门'
-  name: '部门',
-  initForm: { order: 0, parent_id: 0 },
-  doCreate: api.createDept,
-  doUpdate: api.updateDept,
-  doDelete: api.deleteDept,
-  refresh: () => {
-    $table.value?.handleSearch()
-    loadDeptTree()
-  },
+  handleEdit,
+  handleSave,
+  handleDelete: rawHandleDelete,
+} = useCrud<DeptFormModel, DeptCreatePayload, DeptUpdatePayload, { dept_id: number }>({
+  name: () => t('views.dept.entityName'),
+  initForm: () => ({
+    name: '',
+    desc: '',
+    order: 0,
+    parent_id: 0,
+  }),
+  doCreate: deptApi.create,
+  doUpdate: deptApi.update,
+  doDelete: deptApi.delete,
+  refresh: () => tableRef.value?.handleSearch(),
 })
 
-const deptTree = ref([])
-
-async function loadDeptTree() {
-  const res = await api.getDepts()
-  deptTree.value = res.data
-}
-
-function markSubtreeDisabled(nodes, targetId, parentDisabled = false) {
+function markSubtreeDisabled(nodes: DeptItem[], targetId: number, parentDisabled = false): DeptTreeOption[] {
   return nodes.map((node) => {
-    const disabled = parentDisabled || node.id === targetId
+    const isSelfOrDescendant = parentDisabled || node.id === targetId
     return {
-      ...node,
-      disabled,
-      children: node.children ? markSubtreeDisabled(node.children, targetId, disabled) : [],
+      id: node.id,
+      name: node.name,
+      disabled: isSelfOrDescendant,
+      children: node.children ? markSubtreeDisabled(node.children, targetId, isSelfOrDescendant) : undefined,
     }
   })
 }
 
-const selectableDeptOptions = computed(() => {
-  const children =
-    modalAction.value === 'edit' && modalForm.value.id
-      ? markSubtreeDisabled(deptTree.value, modalForm.value.id)
-      : deptTree.value
-  return [{ id: 0, name: '顶级部门', children }]
+const selectableDeptOptions = computed<DeptTreeOption[]>(() => {
+  const editingId = modalAction.value === 'edit' ? modalForm.value.id : undefined
+  const mapped =
+    typeof editingId === 'number'
+      ? markSubtreeDisabled(deptTree.value, editingId)
+      : markSubtreeDisabled(deptTree.value, -1)
+  return [{ id: 0, name: t('views.dept.topDept'), children: mapped }]
 })
 
-// ⚠️ [Bug Fix] 原逻辑在编辑顶级部门（parent_id === 0）时无条件禁用父级部门，且未校验超级管理员身份
-// 原因：硬编码根据 row.parent_id === 0 控制 isDisabled，导致超级管理员无法调整顶级部门归属，而非超级管理员却可修改子部门父级
-// 修复：编辑部门时仅依据当前用户是否为超级管理员控制禁用状态（超级管理员可修改，非超级管理员不可修改），新增部门保持可选
-const isParentDeptDisabled = computed(() => modalAction.value === 'edit' && !userStore.isSuperUser)
+const isParentDeptDisabled = computed(
+  () => modalAction.value === 'edit' && !userStore.isSuperUser,
+)
 
-onMounted(() => {
-  $table.value?.handleSearch()
-  loadDeptTree()
-})
+const formRules = computed<FormRules>(() => ({
+  parent_id: [{ required: true, message: t('views.dept.parentDeptRequired'), trigger: 'change' }],
+  name: [{ required: true, message: t('views.dept.deptNameRequired'), trigger: 'blur' }],
+}))
 
-const deptRules = {
-  name: [
-    {
-      required: true,
-      message: '请输入部门名称',
-      trigger: ['input', 'blur', 'change'],
-    },
-  ],
+async function loadDeptTree(): Promise<void> {
+  const res = await deptApi.getList()
+  deptTree.value = res.data
 }
 
-const columns = [
-  {
-    title: '部门名称',
-    key: 'name',
-    width: 'auto',
-    align: 'center',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '备注',
-    key: 'desc',
-    align: 'center',
-    width: 'auto',
-    ellipsis: { tooltip: true },
-  },
-  {
-    title: '操作',
-    key: 'actions',
-    width: 'auto',
-    align: 'center',
-    fixed: 'right',
-    render(row) {
-      return [
-        hasPerm('system:dept:update') &&
-          h(
-            NButton,
-            {
-              size: 'small',
-              type: 'primary',
-              style: 'margin-left: 8px;',
-              onClick: () => handleEdit(row),
-            },
-            {
-              default: () => '编辑',
-              icon: renderIcon('material-symbols:edit', { size: 16 }),
-            }
-          ),
-        hasPerm('system:dept:delete') &&
-          h(
-            NPopconfirm,
-            {
-              onPositiveClick: () => handleDelete({ dept_id: row.id }, false),
-              onNegativeClick: () => {},
-            },
-            {
-              trigger: () =>
-                h(
-                  NButton,
-                  {
-                    size: 'small',
-                    type: 'error',
-                    style: 'margin-left: 8px;',
-                  },
-                  {
-                    default: () => '删除',
-                    icon: renderIcon('material-symbols:delete-outline', { size: 16 }),
-                  }
-                ),
-              default: () => h('div', {}, '确定删除该部门吗?'),
-            }
-          ),
-      ].filter(Boolean)
-    },
-  },
-]
+async function handleDelete(params: { dept_id: number }): Promise<void> {
+  await rawHandleDelete(params)
+  await loadDeptTree()
+}
+
+onMounted(() => {
+  void tableRef.value?.handleSearch()
+  void loadDeptTree()
+})
 </script>
-
-<template>
-  <!-- 业务页面 -->
-  <CommonPage show-footer title="部门列表">
-    <template #action>
-      <div>
-        <NButton
-          v-permission="'system:dept:create'"
-          class="float-right mr-15"
-          type="primary"
-          @click="handleAdd"
-        >
-          <TheIcon icon="material-symbols:add" :size="18" class="mr-5" />新建部门
-        </NButton>
-      </div>
-    </template>
-    <!-- 表格 -->
-    <CrudTable
-      ref="$table"
-      v-model:query-items="queryItems"
-      :columns="columns"
-      :get-data="api.getDepts"
-    >
-      <template #queryBar>
-        <QueryBarItem label="部门名称" :label-width="80">
-          <NInput
-            v-model:value="queryItems.name"
-            clearable
-            type="text"
-            placeholder="请输入部门名称"
-            @keypress.enter="$table?.handleSearch()"
-          />
-        </QueryBarItem>
-      </template>
-    </CrudTable>
-
-    <!-- 新增/编辑 弹窗 -->
-    <CrudModal
-      v-model:visible="modalVisible"
-      :title="modalTitle"
-      :loading="modalLoading"
-      @save="handleSave"
-    >
-      <NForm
-        ref="modalFormRef"
-        label-placement="left"
-        label-align="left"
-        :label-width="80"
-        :model="modalForm"
-        :rules="deptRules"
-      >
-        <NFormItem label="父级部门" path="parent_id">
-          <NTreeSelect
-            v-model:value="modalForm.parent_id"
-            :options="selectableDeptOptions"
-            key-field="id"
-            label-field="name"
-            placeholder="请选择父级部门"
-            default-expand-all
-            :disabled="isParentDeptDisabled"
-          ></NTreeSelect>
-        </NFormItem>
-        <NFormItem label="部门名称" path="name">
-          <NInput v-model:value="modalForm.name" clearable placeholder="请输入部门名称" />
-        </NFormItem>
-        <NFormItem label="备注" path="desc">
-          <NInput v-model:value="modalForm.desc" type="textarea" clearable />
-        </NFormItem>
-        <NFormItem label="排序" path="order">
-          <NInputNumber v-model:value="modalForm.order" :min="0"></NInputNumber>
-        </NFormItem>
-      </NForm>
-    </CrudModal>
-  </CommonPage>
-</template>

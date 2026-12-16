@@ -1,8 +1,10 @@
-FROM node:18.12.0-alpine3.16 AS web
+FROM node:22-alpine AS web
 
-WORKDIR /opt/vue-fastapi-admin
-COPY /web ./web
-RUN cd /opt/vue-fastapi-admin/web && npm i --registry=https://registry.npmmirror.com && npm run build
+WORKDIR /opt/vue-fastapi-admin/web
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
+COPY web/ ./
+RUN pnpm run build
 
 
 FROM python:3.11-slim-bullseye
