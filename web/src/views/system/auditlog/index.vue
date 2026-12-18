@@ -89,12 +89,26 @@
           {{ row.user_ip || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="trace_id" :label="t('views.auditlog.traceId')" min-width="140" show-overflow-tooltip>
+      <el-table-column prop="user_agent" :label="t('views.auditlog.userAgent')" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
-          {{ row.trace_id || '-' }}
+          {{ row.user_agent || '-' }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.auditlog.requestBody')" width="95" align="center">
+      <el-table-column prop="trace_id" :label="t('views.auditlog.traceId')" min-width="150" show-overflow-tooltip>
+        <template #default="{ row }">
+          <button
+            v-if="row.trace_id"
+            type="button"
+            class="inline-flex max-w-full items-center gap-1 truncate font-mono text-caption text-primary hover:underline"
+            :title="t('views.auditlog.copyTraceId')"
+            @click="copyTraceId(row.trace_id)"
+          >
+            <span class="truncate">{{ row.trace_id }}</span>
+          </button>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.auditlog.requestBody')" width="90" align="center">
         <template #default="{ row }">
           <el-popover placement="left" :width="440" trigger="hover">
             <template #reference>
@@ -111,7 +125,7 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.auditlog.responseBody')" width="95" align="center">
+      <el-table-column :label="t('views.auditlog.responseBody')" width="90" align="center">
         <template #default="{ row }">
           <el-popover placement="left" :width="440" trigger="hover">
             <template #reference>
@@ -140,7 +154,74 @@
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
+      <el-table-column :label="t('common.actions')" width="80" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button type="primary" link @click="openDetail(row as AuditLogItem)">
+            {{ t('views.auditlog.detailBtn') }}
+          </el-button>
+        </template>
+      </el-table-column>
     </CrudTable>
+
+    <el-drawer
+      v-model="drawerVisible"
+      :title="t('views.auditlog.drawerTitle')"
+      size="640px"
+      destroy-on-close
+    >
+      <div v-if="activeDetail" class="space-y-5">
+        <section>
+          <h3 class="mb-3 text-subtitle font-semibold text-fg">{{ t('views.auditlog.basicSection') }}</h3>
+          <el-descriptions :column="2" border size="small">
+            <el-descriptions-item :label="t('views.auditlog.username')">
+              {{ activeDetail.username || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.module')">
+              {{ activeDetail.module || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.method')">
+              <el-tag :type="resolveMethodTagType(activeDetail.method)" size="small">
+                {{ activeDetail.method }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.status')">
+              <el-tag :type="activeDetail.status >= 400 ? 'danger' : 'success'" size="small">
+                {{ activeDetail.status }}
+              </el-tag>
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.userIp')">
+              {{ activeDetail.user_ip || '-' }}
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.createdAt')">
+              {{ formatDateTime(activeDetail.created_at) }}
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.path')" :span="2">
+              <span class="break-all">{{ activeDetail.path }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.traceId')" :span="2">
+              <span class="break-all font-mono">{{ activeDetail.trace_id || '-' }}</span>
+            </el-descriptions-item>
+            <el-descriptions-item :label="t('views.auditlog.userAgent')" :span="2">
+              <span class="break-all text-caption text-fg-secondary">{{ activeDetail.user_agent || '-' }}</span>
+            </el-descriptions-item>
+          </el-descriptions>
+        </section>
+
+        <section>
+          <h3 class="mb-2 text-subtitle font-semibold text-fg">{{ t('views.auditlog.requestBody') }}</h3>
+          <pre class="app-scroll max-h-60 rounded-lg border border-default bg-subtle p-3 text-caption text-fg">{{
+            safeFormatJson(activeDetail.request_args) || t('common.noData')
+          }}</pre>
+        </section>
+
+        <section>
+          <h3 class="mb-2 text-subtitle font-semibold text-fg">{{ t('views.auditlog.responseBody') }}</h3>
+          <pre class="app-scroll max-h-60 rounded-lg border border-default bg-subtle p-3 text-caption text-fg">{{
+            safeFormatJson(activeDetail.response_body) || t('common.noData')
+          }}</pre>
+        </section>
+      </div>
+    </el-drawer>
   </PageContainer>
 </template>
 
@@ -154,6 +235,7 @@ import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
 import type { CrudTableExpose } from '@/types/crud'
 import type { AuditLogItem, AuditLogQuery, HttpMethod } from '@/types/system'
+import { feedback } from '@/utils/feedback'
 import { formatDateTime, safeFormatJson } from '@/utils/format'
 
 defineOptions({ name: '审计日志' })
@@ -183,6 +265,9 @@ const queryItems = ref<AuditLogQuery>({
   end_time: initialRange[1],
 })
 
+const drawerVisible = ref(false)
+const activeDetail = ref<AuditLogItem | null>(null)
+
 function resolveMethodTagType(method: string) {
   return METHOD_TAG_MAP[method.toUpperCase()] ?? 'info'
 }
@@ -206,6 +291,16 @@ function handleResetExtra(): void {
   datetimeRange.value = [...range]
   queryItems.value.start_time = range[0]
   queryItems.value.end_time = range[1]
+}
+
+function openDetail(row: AuditLogItem): void {
+  activeDetail.value = row
+  drawerVisible.value = true
+}
+
+async function copyTraceId(traceId: string): Promise<void> {
+  await navigator.clipboard.writeText(traceId)
+  feedback.message.success(t('common.copySuccess'))
 }
 
 onMounted(() => {

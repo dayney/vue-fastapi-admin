@@ -17,7 +17,21 @@
         </button>
       </el-tooltip>
 
-      <el-breadcrumb separator="/" class="hidden sm:flex">
+      <router-link
+        to="/"
+        class="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-caption font-semibold text-fg transition-colors hover:bg-subtle"
+      >
+        <img
+          v-if="siteStore.siteConfig.logo"
+          :src="siteStore.siteConfig.logo"
+          :alt="siteStore.siteConfig.shortName"
+          class="h-5 w-5 rounded object-contain"
+        />
+        <AppIcon v-else icon="custom:logo" size="sm" class="text-primary" />
+        <span class="hidden sm:inline">{{ siteStore.siteConfig.shortName }}</span>
+      </router-link>
+
+      <el-breadcrumb separator="/" class="hidden md:flex">
         <el-breadcrumb-item v-for="(item, idx) in breadcrumbs" :key="item.path">
           <button
             v-if="idx < breadcrumbs.length - 1"
@@ -37,6 +51,19 @@
     </div>
 
     <div class="flex items-center gap-1.5">
+      <!-- 全局菜单搜索触发按钮 -->
+      <el-tooltip :content="t('layout.globalSearchBtn')" placement="bottom">
+        <button
+          type="button"
+          class="flex h-8 w-8 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-subtle hover:text-fg"
+          @click="appStore.setGlobalSearchVisible(true)"
+        >
+          <AppIcon icon="mdi:magnify" size="md" />
+        </button>
+      </el-tooltip>
+
+      <!-- wave3-integrate: MessageBell -->
+
       <!-- 语言切换（无需刷新） -->
       <el-dropdown trigger="click" @command="handleLocaleChange">
         <button
@@ -146,9 +173,12 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useFullscreen } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+import { authApi } from '@/api/auth'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import { LOCALE_OPTIONS, resolveRouteTitle, type SupportedLocale } from '@/i18n'
 import { useAppStore, useUserStore } from '@/stores'
+import { useSiteStore } from '@/stores/site'
+import { getRefreshToken } from '@/utils/auth'
 import { feedback } from '@/utils/feedback'
 
 const emit = defineEmits<{
@@ -160,6 +190,7 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const userStore = useUserStore()
+const siteStore = useSiteStore()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
 
 const breadcrumbs = computed(() =>
@@ -182,6 +213,7 @@ async function handleUserCommand(cmd: 'profile' | 'logout'): Promise<void> {
     return
   }
   await feedback.confirm(t('layout.logoutConfirm'))
+  await authApi.logout({ refresh_token: getRefreshToken() ?? undefined }).catch(() => undefined)
   await userStore.logout()
   feedback.message.success(t('layout.logoutSuccess'))
 }
