@@ -1,20 +1,12 @@
 import re
-from enum import StrEnum
 from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.models.enums import CommonStatus, MenuType
+
 # 权限标识正则：至少两段冒号分隔，首段小写字母开头，后续段允许小写字母/数字/下划线/中划线
 PERMS_PATTERN = re.compile(r"^[a-z][a-z0-9_]*(:[a-z0-9_-]+)+$")
-
-
-class MenuType(StrEnum):
-    """前端菜单与控件资源类型枚举。"""
-
-    CATALOG = "catalog"  # 目录
-    MENU = "menu"  # 菜单页面
-    BUTTON = "button"  # 按钮控件
-    TAB = "tab"  # 页签控件
 
 
 def validate_perms(value: Any) -> Optional[str]:
@@ -43,12 +35,15 @@ class BaseMenu(BaseModel):
     menu_type: Optional[MenuType] = None
     perms: Optional[str] = None
     icon: Optional[str] = None
-    order: int = 0
+    sort: int = 0
     parent_id: int = 0
-    is_active: bool = True
+    status: int = CommonStatus.NORMAL.value
     is_hidden: bool = False
     component: str = ""
+    component_name: Optional[str] = None
     keepalive: bool = True
+    always_show: bool = False
+    is_builtin: bool = False
     redirect: Optional[str] = None
     children: Optional[list["BaseMenu"]] = None
 
@@ -62,32 +57,35 @@ class MenuCreate(BaseModel):
     remark: Optional[dict[str, Any]] = Field(default=None)
     icon: Optional[str] = Field(default="ph:user-list-bold", max_length=100)
     path: str = Field(default="", max_length=100, examples=["/system/user"])
-    order: int = Field(default=0, examples=[1])
+    sort: int = Field(default=0, examples=[1])
     parent_id: int = Field(default=0, examples=[0])
-    is_active: bool = Field(default=True)
+    status: int = Field(default=CommonStatus.NORMAL.value)
     is_hidden: bool = Field(default=False)
     component: str = Field(default="", max_length=100, examples=["/system/user"])
+    component_name: Optional[str] = Field(default=None, max_length=100)
     keepalive: bool = Field(default=True)
+    always_show: bool = Field(default=False)
     redirect: Optional[str] = Field(default=None, max_length=100)
+    api_ids: Optional[list[int]] = Field(default=None, description="绑定的后端API ID列表")
 
     @field_validator("perms", mode="before")
     @classmethod
     def _normalize_perms(cls, value: Any) -> Optional[str]:
         return validate_perms(value)
 
-    @field_validator("order", "parent_id", mode="before")
+    @field_validator("sort", "parent_id", mode="before")
     @classmethod
     def _default_int_if_none(cls, value: Any) -> int:
         return 0 if value is None else value
 
-    @field_validator("is_active", mode="before")
+    @field_validator("status", mode="before")
     @classmethod
-    def _default_is_active_if_none(cls, value: Any) -> bool:
-        return True if value is None else value
+    def _default_status_if_none(cls, value: Any) -> int:
+        return CommonStatus.NORMAL.value if value is None else value
 
-    @field_validator("is_hidden", mode="before")
+    @field_validator("is_hidden", "always_show", mode="before")
     @classmethod
-    def _default_is_hidden_if_none(cls, value: Any) -> bool:
+    def _default_false_if_none(cls, value: Any) -> bool:
         return False if value is None else value
 
     @field_validator("keepalive", mode="before")
@@ -148,13 +146,16 @@ class MenuUpdate(BaseModel):
     remark: Optional[dict[str, Any]] = Field(default=None)
     icon: Optional[str] = Field(default=None, max_length=100)
     path: Optional[str] = Field(default=None, max_length=100, examples=["/system/user"])
-    order: Optional[int] = Field(default=None, examples=[1])
+    sort: Optional[int] = Field(default=None, examples=[1])
     parent_id: Optional[int] = Field(default=None, examples=[0])
-    is_active: Optional[bool] = Field(default=None)
+    status: Optional[int] = Field(default=None)
     is_hidden: Optional[bool] = Field(default=None)
     component: Optional[str] = Field(default=None, max_length=100, examples=["/system/user"])
+    component_name: Optional[str] = Field(default=None, max_length=100)
     keepalive: Optional[bool] = Field(default=None)
+    always_show: Optional[bool] = Field(default=None)
     redirect: Optional[str] = Field(default=None, max_length=100)
+    api_ids: Optional[list[int]] = Field(default=None, description="绑定的后端API ID列表")
 
     @field_validator("perms", mode="before")
     @classmethod

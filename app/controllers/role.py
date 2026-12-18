@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import HTTPException
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,9 +16,19 @@ class RoleController(CRUDBase[Role, RoleCreate, RoleUpdate]):
     def __init__(self):
         super().__init__(model=Role)
 
-    async def is_exist(self, session: AsyncSession, name: str) -> bool:
-        """检查指定角色名称是否已存在。"""
-        return (await session.scalar(select(self.model.id).where(self.model.name == name).limit(1))) is not None
+    async def is_exist(self, session: AsyncSession, name: str, exclude_id: Optional[int] = None) -> bool:
+        """检查指定角色名称是否已存在（忽略已软删除记录）。"""
+        stmt = select(self.model.id).where(self.model.name == name, self.model.deleted_at.is_(None))
+        if exclude_id is not None:
+            stmt = stmt.where(self.model.id != exclude_id)
+        return (await session.scalar(stmt.limit(1))) is not None
+
+    async def is_code_exist(self, session: AsyncSession, code: str, exclude_id: Optional[int] = None) -> bool:
+        """检查指定角色编码是否已存在（忽略已软删除记录）。"""
+        stmt = select(self.model.id).where(self.model.code == code, self.model.deleted_at.is_(None))
+        if exclude_id is not None:
+            stmt = stmt.where(self.model.id != exclude_id)
+        return (await session.scalar(stmt.limit(1))) is not None
 
     async def update_roles(
         self,
@@ -26,13 +38,10 @@ class RoleController(CRUDBase[Role, RoleCreate, RoleUpdate]):
         api_infos: list[dict],
     ) -> None:
         """原子校验并替换角色的菜单/控件与后端接口权限集合。"""
-        # ⚠️ [Bug Fix] 原实现缺少 ID 存在性校验、缺少父子完整性校验及缺少事务原子性
-        # 原因：先 clear() 再逐条 add(None) 且未校验父级是否选中，非法 ID 会崩溃或写入孤儿控件
-        # 修复：先在事务内统一校验菜单/API 存在性与父子完整性，Fail-Fast 拒绝非法请求后再一次性原子替换并提交
         loaded_role = await session.scalar(
             select(Role)
             .options(selectinload(Role.menus), selectinload(Role.apis))
-            .where(Role.id == role.id)
+            .where(Role.id == role.id, Role.deleted_at.is_(None))
             .execution_options(populate_existing=True)
         )
         if loaded_role is None:

@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     CORS_ALLOW_HEADERS: list[str] = ["*"]
 
     DEBUG: bool = True
+    ENABLE_DOCS: bool = True
+    ENABLE_SCHEDULER: bool = True
+    INITIAL_ADMIN_PASSWORD: str = ""
+    STORAGE_DIR: str = "data/uploads"
+    BACKUP_DIR: str = "data/backups"
 
     PROJECT_ROOT: str = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
     BASE_DIR: str = os.path.abspath(os.path.join(PROJECT_ROOT, os.pardir))

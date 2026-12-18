@@ -6,11 +6,11 @@ from app.api import api_router
 from app.core.exceptions import register_exception_handlers
 from app.settings.config import settings
 
-from .middlewares import BackGroundTaskMiddleware, HttpAuditLogMiddleware
+from .middlewares import BackGroundTaskMiddleware, HttpAuditLogMiddleware, RequestContextMiddleware
 
 
 def make_middlewares() -> list[Middleware]:
-    """构建应用全局中间件列表。"""
+    """构建应用全局中间件列表（外层到内层顺序）。"""
     middleware = [
         Middleware(
             CORSMiddleware,
@@ -19,6 +19,7 @@ def make_middlewares() -> list[Middleware]:
             allow_methods=settings.CORS_ALLOW_METHODS,
             allow_headers=settings.CORS_ALLOW_HEADERS,
         ),
+        Middleware(RequestContextMiddleware),
         Middleware(BackGroundTaskMiddleware),
         Middleware(
             HttpAuditLogMiddleware,
@@ -26,7 +27,10 @@ def make_middlewares() -> list[Middleware]:
             exclude_paths=[
                 "/api/v1/base/access_token",
                 "/docs",
+                "/redoc",
                 "/openapi.json",
+                "/health",
+                "/ready",
             ],
         ),
     ]

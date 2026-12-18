@@ -37,6 +37,7 @@ async def get_audit_log_list(
     method: str = Query("", description="请求方法"),
     summary: str = Query("", description="接口描述"),
     path: str = Query("", description="请求路径"),
+    trace_id: str = Query("", description="链路追踪ID"),
     status: Optional[int] = Query(None, description="状态码"),
     start_time: Annotated[Optional[datetime], BeforeValidator(_empty_str_to_none), Query(description="开始时间")] = (
         None
@@ -55,6 +56,8 @@ async def get_audit_log_list(
         where_clauses.append(AuditLog.summary.icontains(summary))
     if path:
         where_clauses.append(AuditLog.path.icontains(path))
+    if trace_id:
+        where_clauses.append(AuditLog.trace_id == trace_id)
     if status is not None:
         where_clauses.append(AuditLog.status == status)
     if start_time is not None:

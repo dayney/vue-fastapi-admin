@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Optional
 
 from sqlalchemy import BigInteger, DateTime, func, inspect
 from sqlalchemy.exc import InvalidRequestError
@@ -34,6 +34,25 @@ class TimestampMixin:
         onupdate=func.now(),
         nullable=False,
         index=True,
+    )
+
+
+class AuditMixin:
+    """操作人审计混入类，自动记录创建人与最后更新人 ID。"""
+
+    created_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True, index=True, comment="创建人ID")
+    updated_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True, index=True, comment="更新人ID")
+
+
+class SoftDeleteMixin:
+    """软删除混入类（deleted_at 为 NULL 表示未删除）。"""
+
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=None,
+        index=True,
+        comment="软删除时间",
     )
 
 

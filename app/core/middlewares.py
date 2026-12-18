@@ -1,5 +1,7 @@
+import asyncio
 import json
 import re
+import uuid
 from collections.abc import AsyncGenerator, Iterator, Sequence
 from datetime import datetime
 from typing import Any
@@ -7,13 +9,15 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
-from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core import database
+from app.core.ctx import CTX_CLIENT_IP, CTX_TRACE_ID, CTX_USER_AGENT, CTX_USER_ID
 from app.core.dependency import AuthControl
+from app.log import logger
 from app.models.admin import AuditLog
 
 from .bgtask import BgTasks
@@ -21,13 +25,23 @@ from .bgtask import BgTasks
 # 审计日志入库前需要脱敏的敏感字段集合
 SENSITIVE_FIELDS = frozenset({"password", "old_password", "new_password"})
 
+# 追踪正在后台异步落库的审计日志任务，避免被 GC 回收及便于优雅停机等待
+_pending_audit_tasks: set[asyncio.Task[Any]] = set()
 
-def _mask_sensitive_fields(value: Any) -> Any:
-    """递归替换请求参数中的敏感密码字段，避免明文密码写入审计日志。"""
+
+async def flush_pending_audit_logs() -> None:
+    """等待所有已投递的后台审计日志写入任务完成（供优雅停机或测试刷新使用）。"""
+    while _pending_audit_tasks:
+        tasks = list(_pending_audit_tasks)
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+def mask_sensitive_fields(value: Any) -> Any:
+    """递归替换请求参数中的敏感密码字段，避免明文密码写入日志。"""
     if isinstance(value, dict):
-        return {k: "***" if k in SENSITIVE_FIELDS else _mask_sensitive_fields(v) for k, v in value.items()}
+        return {k: "***" if k in SENSITIVE_FIELDS else mask_sensitive_fields(v) for k, v in value.items()}
     if isinstance(value, list):
-        return [_mask_sensitive_fields(item) for item in value]
+        return [mask_sensitive_fields(item) for item in value]
     return value
 
 
@@ -40,6 +54,61 @@ def _iter_api_routes(routes: Sequence[Any]) -> Iterator[Any]:
             for route_context in route.effective_route_contexts():
                 if isinstance(route_context.original_route, APIRoute):
                     yield route_context
+
+
+class RequestContextMiddleware:
+    """请求链路上下文中间件：生成/透传 X-Request-ID 并写入 trace_id、IP、UA 上下文变量。"""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    @staticmethod
+    def _extract_client_ip(scope: Scope, headers: dict[bytes, bytes]) -> str:
+        forwarded_for = headers.get(b"x-forwarded-for", b"").decode("latin-1").strip()
+        if forwarded_for:
+            return forwarded_for.split(",")[0].strip()[:64]
+        real_ip = headers.get(b"x-real-ip", b"").decode("latin-1").strip()
+        if real_ip:
+            return real_ip[:64]
+        client = scope.get("client")
+        if client and client[0]:
+            return str(client[0])[:64]
+        return ""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        raw_headers = dict(scope.get("headers") or ())
+        incoming_request_id = raw_headers.get(b"x-request-id", b"").decode("latin-1").strip()
+        trace_id = (incoming_request_id or uuid.uuid4().hex)[:64]
+        client_ip = self._extract_client_ip(scope, raw_headers)
+        user_agent = raw_headers.get(b"user-agent", b"").decode("utf-8", errors="replace")[:512]
+
+        state = scope.setdefault("state", {})
+        state["trace_id"] = trace_id
+        state["client_ip"] = client_ip
+        state["user_agent"] = user_agent
+
+        trace_token = CTX_TRACE_ID.set(trace_id)
+        ip_token = CTX_CLIENT_IP.set(client_ip)
+        ua_token = CTX_USER_AGENT.set(user_agent)
+        user_token = CTX_USER_ID.set(0)
+
+        async def send_with_request_id(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Request-ID"] = trace_id
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_request_id)
+        finally:
+            CTX_USER_ID.reset(user_token)
+            CTX_USER_AGENT.reset(ua_token)
+            CTX_CLIENT_IP.reset(ip_token)
+            CTX_TRACE_ID.reset(trace_token)
 
 
 class SimpleBaseMiddleware:
@@ -77,7 +146,7 @@ class BackGroundTaskMiddleware(SimpleBaseMiddleware):
 
 
 class HttpAuditLogMiddleware(BaseHTTPMiddleware):
-    """HTTP 操作审计日志中间件，使用独立数据库会话记录请求与响应详情。"""
+    """HTTP 操作审计日志中间件，通过独立数据库会话异步落库请求与响应详情。"""
 
     def __init__(self, app, methods: list[str], exclude_paths: list[str]):
         super().__init__(app)
@@ -110,7 +179,7 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
                 except Exception:
                     pass
 
-        return _mask_sensitive_fields(args)
+        return mask_sensitive_fields(args)
 
     async def get_response_body(self, request: Request, response: Response) -> Any:
         """读取响应体内容并解析为可写入 JSONB 的数据结构。"""
@@ -167,14 +236,22 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
         for item in items:
             yield item
 
-    async def get_request_log(self, request: Request, response: Response, session: AsyncSession) -> dict[str, Any]:
-        """根据请求、响应对象及独立会话获取审计日志基础字段。"""
+    async def get_request_log(self, request: Request, response: Response) -> dict[str, Any]:
+        """提取审计日志的基础路由信息与请求链路上下文。"""
+        trace_id = CTX_TRACE_ID.get() or getattr(request.state, "trace_id", "")
+        user_ip = CTX_CLIENT_IP.get() or getattr(request.state, "client_ip", "")
+        user_agent = CTX_USER_AGENT.get() or getattr(request.state, "user_agent", "")
         data: dict[str, Any] = {
             "path": request.url.path,
             "status": response.status_code,
             "method": request.method,
             "module": "",
             "summary": "",
+            "trace_id": trace_id,
+            "user_ip": user_ip,
+            "user_agent": user_agent,
+            "user_id": 0,
+            "username": "",
         }
         app: FastAPI = request.app
         for route in _iter_api_routes(app.routes):
@@ -182,16 +259,25 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
                 data["module"] = ",".join(str(tag) for tag in route.tags) if route.tags else ""
                 data["summary"] = route.summary or ""
                 break
-
-        try:
-            token = request.headers.get("token")
-            user_obj = await AuthControl.is_authed(token=token, session=session) if token else None
-            data["user_id"] = int(user_obj.id) if user_obj else 0
-            data["username"] = user_obj.username if user_obj else ""
-        except Exception:
-            data["user_id"] = 0
-            data["username"] = ""
         return data
+
+    @staticmethod
+    async def _persist_audit_log(data: dict[str, Any], token: str | None) -> None:
+        """使用独立数据库会话异步解析用户信息并写入审计日志。"""
+        try:
+            async with database.AsyncSessionLocal() as session:
+                if token:
+                    try:
+                        user_obj = await AuthControl.verify_token_user(session, token, expected_type="access")
+                        data["user_id"] = int(user_obj.id)
+                        data["username"] = user_obj.username
+                    except Exception:
+                        data["user_id"] = 0
+                        data["username"] = ""
+                session.add(AuditLog(**data))
+                await session.commit()
+        except Exception as exc:
+            logger.exception(f"异步写入审计日志失败 [trace_id={data.get('trace_id', '')}]: {exc}")
 
     async def before_request(self, request: Request):
         request_args = await self.get_request_args(request)
@@ -202,13 +288,14 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
             for path in self.exclude_paths:
                 if re.search(path, request.url.path, re.I) is not None:
                     return response
-            async with database.AsyncSessionLocal() as session:
-                data = await self.get_request_log(request=request, response=response, session=session)
-                data["response_time"] = process_time
-                data["request_args"] = request.state.request_args
-                data["response_body"] = await self.get_response_body(request, response)
-                session.add(AuditLog(**data))
-                await session.commit()
+            data = await self.get_request_log(request=request, response=response)
+            data["response_time"] = process_time
+            data["request_args"] = getattr(request.state, "request_args", None)
+            data["response_body"] = await self.get_response_body(request, response)
+            token = request.headers.get("token")
+            task = asyncio.create_task(self._persist_audit_log(data, token))
+            _pending_audit_tasks.add(task)
+            task.add_done_callback(_pending_audit_tasks.discard)
 
         return response
 

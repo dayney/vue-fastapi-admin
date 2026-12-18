@@ -10,6 +10,8 @@ from app.core import database  # noqa: E402
 from app.models.base import Base  # noqa: E402
 from app.settings.config import settings  # noqa: E402
 
+TEST_ADMIN_PASSWORD = "TestAdmin!2026"
+
 
 def ensure_test_database_configured() -> None:
     """强制将模块级数据库引擎切换至测试库（NullPool），防止误操作开发库或跨事件循环复用连接。"""
@@ -32,14 +34,14 @@ def reset_test_database() -> None:
     ensure_test_database_configured()
 
 
-def seed_test_database() -> dict[str, bool]:
+def seed_test_database(*, admin_password: str | None = TEST_ADMIN_PASSWORD) -> dict[str, bool]:
     """显式在测试库上执行幂等种子数据初始化并释放临时连接。"""
     ensure_test_database_configured()
     from app.seeds.bootstrap import run_bootstrap
 
     async def _seed() -> dict[str, bool]:
         try:
-            return await run_bootstrap()
+            return await run_bootstrap(admin_password=admin_password)
         finally:
             await database.engine.dispose()
 

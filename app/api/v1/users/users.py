@@ -1,18 +1,33 @@
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, Query
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.controllers.user import user_controller
+from app.core.ctx import CTX_USER_ID
 from app.core.database import get_session
 from app.models.admin import Dept, User
 from app.models.base import orm_to_dict
+from app.models.enums import CommonStatus
 from app.schemas.base import Fail, Success, SuccessExtra
-from app.schemas.users import UserCreate, UserUpdate
+from app.schemas.users import ResetPasswordIn, UserCreate, UserUpdate
 
 router = APIRouter()
+
+
+async def _count_active_superusers(session: AsyncSession) -> int:
+    count = await session.scalar(
+        select(func.count())
+        .select_from(User)
+        .where(
+            User.is_superuser.is_(True),
+            User.status == CommonStatus.NORMAL.value,
+            User.deleted_at.is_(None),
+        )
+    )
+    return int(count or 0)
 
 
 @router.get("/list", summary="查看用户列表")
@@ -21,6 +36,8 @@ async def list_user(
     page_size: int = Query(10, description="每页数量"),
     username: str = Query("", description="用户名称，用于搜索"),
     email: str = Query("", description="邮箱地址"),
+    phone: str = Query("", description="手机号"),
+    status: Optional[int] = Query(None, description="状态(0正常 1停用)"),
     dept_id: Optional[int] = Query(None, description="部门ID"),
     session: AsyncSession = Depends(get_session),
 ):
@@ -29,6 +46,10 @@ async def list_user(
         where_clauses.append(User.username.contains(username))
     if email:
         where_clauses.append(User.email.contains(email))
+    if phone:
+        where_clauses.append(User.phone.contains(phone))
+    if status is not None:
+        where_clauses.append(User.status == status)
     if dept_id is not None:
         where_clauses.append(User.dept_id == dept_id)
 
@@ -42,13 +63,10 @@ async def list_user(
     )
     data = [orm_to_dict(u, exclude_fields=["password"], m2m_fields=["roles"]) for u in user_objs]
 
-    # ⚠️ [Bug Fix] 原实现循环内逐条查询部门，存在 N+1 查询且部门不存在时直接抛出 404 导致整个列表接口报错
-    # 原因：遍历用户列表逐个调用 dept_controller.get(id=dept_id)，缺失记录会中断响应
-    # 修复：收集全部有效 dept_id 后一次性批量查询 Dept 表并构建映射字典，不存在时回退为空字典 {}
     dept_ids = {item["dept_id"] for item in data if item.get("dept_id")}
     dept_map: dict[int, dict] = {}
     if dept_ids:
-        depts = (await session.scalars(select(Dept).where(Dept.id.in_(dept_ids)))).all()
+        depts = (await session.scalars(select(Dept).where(Dept.id.in_(dept_ids), Dept.deleted_at.is_(None)))).all()
         dept_map = {dept.id: orm_to_dict(dept) for dept in depts}
 
     for item in data:
@@ -73,11 +91,14 @@ async def create_user(
     user_in: UserCreate,
     session: AsyncSession = Depends(get_session),
 ):
-    user = await user_controller.get_by_email(session, user_in.email)
-    if user:
+    if await user_controller.get_by_username(session, user_in.username):
+        return Fail(code=400, msg="用户名已存在")
+    if await user_controller.get_by_email(session, user_in.email):
         return Fail(code=400, msg="The user with this email already exists in the system.")
     new_user = await user_controller.create_user(session, obj_in=user_in)
     await user_controller.update_roles(session, new_user, user_in.role_ids or [])
+    if user_in.post_ids:
+        await user_controller.update_posts(session, new_user, user_in.post_ids)
     await session.commit()
     return Success(msg="Created Successfully")
 
@@ -87,8 +108,26 @@ async def update_user(
     user_in: UserUpdate,
     session: AsyncSession = Depends(get_session),
 ):
+    current_user_id = CTX_USER_ID.get()
+    target_user = await user_controller.get(session, id=user_in.id)
+
+    will_disable = user_in.status is not None and user_in.status != CommonStatus.NORMAL.value
+    will_demote = user_in.is_superuser is False
+
+    if user_in.id == current_user_id and will_disable:
+        raise HTTPException(status_code=400, detail="不能停用当前登录用户")
+
+    if target_user.is_superuser and target_user.status == CommonStatus.NORMAL.value and (will_disable or will_demote):
+        if await _count_active_superusers(session) <= 1:
+            raise HTTPException(status_code=400, detail="不能停用或降级最后一个处于启用状态的超级管理员")
+
     user = await user_controller.update(session, id=user_in.id, obj_in=user_in)
-    await user_controller.update_roles(session, user, user_in.role_ids or [])
+    if will_disable:
+        user.token_version = (user.token_version or 1) + 1
+    if user_in.role_ids is not None:
+        await user_controller.update_roles(session, user, user_in.role_ids)
+    if user_in.post_ids is not None:
+        await user_controller.update_posts(session, user, user_in.post_ids)
     await session.commit()
     return Success(msg="Updated Successfully")
 
@@ -98,6 +137,15 @@ async def delete_user(
     user_id: int = Query(..., description="用户ID"),
     session: AsyncSession = Depends(get_session),
 ):
+    current_user_id = CTX_USER_ID.get()
+    if user_id == current_user_id:
+        raise HTTPException(status_code=400, detail="不能删除当前登录用户")
+
+    target_user = await user_controller.get(session, id=user_id)
+    if target_user.is_superuser and target_user.status == CommonStatus.NORMAL.value:
+        if await _count_active_superusers(session) <= 1:
+            raise HTTPException(status_code=400, detail="不能删除最后一个处于启用状态的超级管理员")
+
     await user_controller.remove(session, id=user_id)
     await session.commit()
     return Success(msg="Deleted Successfully")
@@ -105,9 +153,13 @@ async def delete_user(
 
 @router.post("/reset_password", summary="重置密码")
 async def reset_password(
-    user_id: int = Body(..., description="用户ID", embed=True),
+    req_in: ResetPasswordIn,
     session: AsyncSession = Depends(get_session),
 ):
-    await user_controller.reset_password(session, user_id)
+    new_password = await user_controller.reset_password(
+        session,
+        user_id=req_in.user_id,
+        new_password=req_in.new_password,
+    )
     await session.commit()
-    return Success(msg="密码已重置为123456")
+    return Success(msg="密码已重置", data={"new_password": new_password})

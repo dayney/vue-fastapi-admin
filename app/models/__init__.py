@@ -1,2 +1,11 @@
-# 新增model需要在这里导入
+# 新增model需要在这里导入，供 Alembic 自动识别全量元数据
 from .admin import *
+from .config import *
+from .dict import *
+from .enums import *
+from .file import *
+from .job import *
+from .log import *
+from .notice import *
+from .post import *
+from .security import *

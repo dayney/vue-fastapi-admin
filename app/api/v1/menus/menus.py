@@ -8,8 +8,9 @@ from app.controllers.menu import menu_controller
 from app.core.database import get_session
 from app.models.admin import Menu
 from app.models.base import orm_to_dict
+from app.models.enums import MenuType
 from app.schemas.base import Fail, Success, SuccessExtra
-from app.schemas.menus import MenuCreate, MenuType, MenuUpdate
+from app.schemas.menus import MenuCreate, MenuUpdate
 
 router = APIRouter()
 
@@ -40,9 +41,6 @@ async def get_menu(
     session: AsyncSession = Depends(get_session),
 ):
     result = await menu_controller.get(session, id=menu_id)
-    # ⚠️ [Bug Fix] 原逻辑直接将 ORM 模型实例传入 Success(data=result)，未做字典序列化导致 JSONResponse 序列化失败
-    # 原因：Tortoise/SQLAlchemy ORM 实例不能直接作为 JSON 响应体
-    # 修复：通过 orm_to_dict 将 Menu 实例序列化为字典后返回
     return Success(data=orm_to_dict(result))
 
 
@@ -59,7 +57,10 @@ async def create_menu(
         path=menu_in.path,
         component=menu_in.component,
     )
-    await menu_controller.create(session, obj_in=menu_in)
+    menu_data = menu_in.model_dump(exclude={"api_ids"})
+    menu_obj = await menu_controller.create(session, obj_in=menu_data)
+    if menu_in.api_ids:
+        await menu_controller.bind_apis(session, menu_obj, menu_in.api_ids)
     await session.commit()
     return Success(msg="Created Success")
 
@@ -70,7 +71,7 @@ async def update_menu(
     session: AsyncSession = Depends(get_session),
 ):
     existing = await menu_controller.get(session, id=menu_in.id)
-    update_data: dict[str, Any] = menu_in.model_dump(exclude_unset=True, exclude={"id"})
+    update_data: dict[str, Any] = menu_in.model_dump(exclude_unset=True, exclude={"id", "api_ids"})
 
     if "name" in update_data:
         name_val = update_data["name"]
@@ -84,8 +85,8 @@ async def update_menu(
     if "parent_id" in update_data and update_data["parent_id"] is None:
         raise HTTPException(status_code=400, detail="parent_id 不能为空")
 
-    if "is_active" in update_data and update_data["is_active"] is None:
-        raise HTTPException(status_code=400, detail="is_active 不能为空")
+    if "status" in update_data and update_data["status"] is None:
+        raise HTTPException(status_code=400, detail="status 不能为空")
 
     merged_type = MenuType(update_data["menu_type"] if "menu_type" in update_data else existing.menu_type)
     merged_parent_id = update_data["parent_id"] if "parent_id" in update_data else existing.parent_id
@@ -116,7 +117,9 @@ async def update_menu(
         component=merged_component,
         exclude_id=menu_in.id,
     )
-    await menu_controller.update(session, id=menu_in.id, obj_in=update_data)
+    menu_obj = await menu_controller.update(session, id=menu_in.id, obj_in=update_data)
+    if menu_in.api_ids is not None:
+        await menu_controller.bind_apis(session, menu_obj, menu_in.api_ids)
     await session.commit()
     return Success(msg="Updated Success")
 
@@ -126,6 +129,9 @@ async def delete_menu(
     id: int = Query(..., description="菜单id"),
     session: AsyncSession = Depends(get_session),
 ):
+    menu_obj = await menu_controller.get(session, id=id)
+    if menu_obj.is_builtin:
+        raise HTTPException(status_code=400, detail="内置菜单不允许删除")
     child_menu_count = await session.scalar(select(func.count()).select_from(Menu).where(Menu.parent_id == id))
     if child_menu_count:
         return Fail(msg="Cannot delete a menu with child menus")

@@ -1,13 +1,15 @@
 from typing import Any, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.crud import CRUDBase
-from app.models.admin import Menu
+from app.models.admin import Api, Menu
 from app.models.base import orm_to_dict
-from app.schemas.menus import MenuCreate, MenuType, MenuUpdate, validate_perms
+from app.models.enums import MenuType
+from app.schemas.menus import MenuCreate, MenuUpdate, validate_perms
 
 
 class MenuController(CRUDBase[Menu, MenuCreate, MenuUpdate]):
@@ -19,6 +21,26 @@ class MenuController(CRUDBase[Menu, MenuCreate, MenuUpdate]):
     async def get_by_menu_path(self, session: AsyncSession, path: str) -> Optional[Menu]:
         """按菜单路径查询单条菜单记录。"""
         return await session.scalar(select(self.model).where(self.model.path == path).limit(1))
+
+    async def bind_apis(self, session: AsyncSession, menu: Menu, api_ids: list[int]) -> None:
+        """为菜单/按钮绑定后端接口关联（menu_api）。"""
+        unique_ids = list(dict.fromkeys(api_ids))
+        if unique_ids:
+            apis = list((await session.scalars(select(Api).where(Api.id.in_(unique_ids)))).all())
+            api_map = {api.id: api for api in apis}
+            missing = [aid for aid in unique_ids if aid not in api_map]
+            if missing:
+                raise HTTPException(status_code=400, detail=f"接口 ID 不存在: {missing}")
+            api_objs = [api_map[aid] for aid in unique_ids]
+        else:
+            api_objs = []
+
+        if "apis" in inspect(menu).unloaded:
+            loaded = await session.scalar(select(Menu).options(selectinload(Menu.apis)).where(Menu.id == menu.id))
+            if loaded is not None:
+                menu = loaded
+        menu.apis = api_objs
+        await session.flush()
 
     async def validate_menu_node(
         self,
@@ -90,7 +112,7 @@ class MenuController(CRUDBase[Menu, MenuCreate, MenuUpdate]):
 
     async def get_menu_tree(self, session: AsyncSession, *, include_controls: bool = False) -> list[dict[str, Any]]:
         """单次查询全表并在内存中构建菜单树，同时为每个页面节点统计 button_count 与 tab_count。"""
-        menus = list((await session.scalars(select(Menu).order_by(Menu.order, Menu.id))).all())
+        menus = list((await session.scalars(select(Menu).order_by(Menu.sort, Menu.id))).all())
         nodes_by_id: dict[int, dict[str, Any]] = {}
         for menu in menus:
             node = orm_to_dict(menu)
@@ -125,7 +147,7 @@ class MenuController(CRUDBase[Menu, MenuCreate, MenuUpdate]):
         return roots
 
     async def get_page_controls(self, session: AsyncSession, menu_id: int) -> dict[str, Any]:
-        """获取指定页面菜单下的按钮与页签控件列表，按 (order, id) 升序排列。"""
+        """获取指定页面菜单下的按钮与页签控件列表，按 (sort, id) 升序排列。"""
         page = await session.scalar(select(Menu).where(Menu.id == menu_id))
         if page is None or page.menu_type != MenuType.MENU.value:
             raise HTTPException(status_code=400, detail="指定的菜单不存在或不是页面(menu)类型")
@@ -136,7 +158,7 @@ class MenuController(CRUDBase[Menu, MenuCreate, MenuUpdate]):
                 Menu.parent_id == menu_id,
                 Menu.menu_type.in_([MenuType.BUTTON.value, MenuType.TAB.value]),
             )
-            .order_by(Menu.order, Menu.id)
+            .order_by(Menu.sort, Menu.id)
         )
         controls = list((await session.scalars(stmt)).all())
         buttons = [orm_to_dict(ctrl) for ctrl in controls if ctrl.menu_type == MenuType.BUTTON.value]
@@ -148,7 +170,10 @@ class MenuController(CRUDBase[Menu, MenuCreate, MenuUpdate]):
         }
 
     async def remove_menu(self, session: AsyncSession, id: int) -> None:
-        """删除无子节点的菜单/控件记录并提交事务。"""
+        """校验非内置且无子节点后删除菜单/控件记录并提交事务。"""
+        menu_obj = await self.get(session, id=id)
+        if menu_obj.is_builtin:
+            raise HTTPException(status_code=400, detail="内置菜单不允许删除")
         child_stmt = select(func.count()).select_from(self.model).where(self.model.parent_id == id)
         child_count = await session.scalar(child_stmt)
         if child_count:

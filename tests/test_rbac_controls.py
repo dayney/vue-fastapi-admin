@@ -7,8 +7,14 @@ from sqlalchemy.orm import selectinload
 
 from app import app
 from app.core import database
-from app.models.admin import AuditLog, Dept, DeptClosure, Role
-from tests.conftest import reset_test_database, seed_test_database
+from app.core.cache import LocalCache
+from app.core.exceptions import flush_pending_error_logs
+from app.core.middlewares import flush_pending_audit_logs
+from app.models.admin import Api, AuditLog, Dept, DeptClosure, Menu, Role, User
+from app.models.enums import CommonStatus
+from app.models.log import ErrorLog
+from app.seeds.menu_seed import DEFAULT_PAGE_CONTROLS, SYSTEM_PAGES
+from tests.conftest import TEST_ADMIN_PASSWORD, reset_test_database, seed_test_database
 
 
 def _flatten_nodes(tree: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -31,7 +37,7 @@ def _find_node_by_name(tree: list[dict[str, Any]], name: str) -> dict[str, Any]:
 
 
 class TestRbacControlsAndRegression(unittest.TestCase):
-    """覆盖菜单按钮/页签控件、RBAC 原子授权、正交鉴权隔离及存量修复回归测试。"""
+    """覆盖菜单按钮/页签控件、RBAC 原子授权、安全保护策略、链路追踪及存量修复回归测试。"""
 
     @classmethod
     def setUpClass(cls):
@@ -39,7 +45,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         seed_test_database()
         cls._client_cm = TestClient(app)
         cls.client = cls._client_cm.__enter__()
-        cls.admin_token = cls._login(cls.client, "admin", "123456")
+        cls.admin_token = cls._login(cls.client, "admin", TEST_ADMIN_PASSWORD)
         cls.admin_headers = {"token": cls.admin_token}
 
     @classmethod
@@ -71,10 +77,13 @@ class TestRbacControlsAndRegression(unittest.TestCase):
     def _delete_menu(self, menu_id: int) -> Any:
         return self.client.delete("/api/v1/menu/delete", params={"id": menu_id}, headers=self.admin_headers)
 
-    def _create_role(self, name: str, desc: str = "") -> int:
+    def _create_role(self, name: str, desc: str = "", code: str | None = None) -> int:
+        payload: dict[str, Any] = {"name": name, "desc": desc}
+        if code is not None:
+            payload["code"] = code
         resp = self.client.post(
             "/api/v1/role/create",
-            json={"name": name, "desc": desc},
+            json=payload,
             headers=self.admin_headers,
         )
         self.assertEqual(resp.status_code, 200, resp.text)
@@ -95,7 +104,8 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         email: str,
         password: str = "User123!@#",
         role_ids: list[int] | None = None,
-        dept_id: int = 0,
+        dept_id: int | None = None,
+        is_superuser: bool = False,
     ) -> int:
         resp = self.client.post(
             "/api/v1/user/create",
@@ -103,8 +113,8 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                 "username": username,
                 "email": email,
                 "password": password,
-                "is_active": True,
-                "is_superuser": False,
+                "status": CommonStatus.NORMAL.value,
+                "is_superuser": is_superuser,
                 "role_ids": role_ids or [],
                 "dept_id": dept_id,
             },
@@ -121,17 +131,17 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(len(matches), 1, list_resp.text)
         return int(matches[0]["id"])
 
-    def _create_dept(self, name: str, parent_id: int = 0, order: int = 0, desc: str = "") -> int:
+    def _create_dept(self, name: str, parent_id: int = 0, sort: int = 0, desc: str = "") -> int:
         resp = self.client.post(
             "/api/v1/dept/create",
-            json={"name": name, "parent_id": parent_id, "order": order, "desc": desc},
+            json={"name": name, "parent_id": parent_id, "sort": sort, "desc": desc},
             headers=self.admin_headers,
         )
         self.assertEqual(resp.status_code, 200, resp.text)
 
         async def fetch_dept_id() -> int:
             async with database.AsyncSessionLocal() as session:
-                dept_id = await session.scalar(select(Dept.id).where(Dept.name == name))
+                dept_id = await session.scalar(select(Dept.id).where(Dept.name == name, Dept.deleted_at.is_(None)))
                 assert dept_id is not None
                 return int(dept_id)
 
@@ -143,27 +153,27 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         default_nodes = _flatten_nodes(default_tree)
         self.assertTrue(all(node["menu_type"] in ("catalog", "menu") for node in default_nodes))
 
-        expected_counts = {
-            "用户管理": (4, 0),
-            "角色管理": (4, 2),
-            "菜单管理": (3, 0),
-            "API管理": (4, 0),
-            "部门管理": (3, 0),
-            "审计日志": (0, 0),
-            "一级菜单": (0, 0),
-        }
-        for page_name, (exp_btn, exp_tab) in expected_counts.items():
-            node = _find_node_by_name(default_tree, page_name)
-            self.assertEqual(node["button_count"], exp_btn, page_name)
-            self.assertEqual(node["tab_count"], exp_tab, page_name)
+        sys_catalog = _find_node_by_name(default_tree, "系统管理")
+        self.assertEqual(len(sys_catalog["children"]), len(SYSTEM_PAGES))
+        for spec in SYSTEM_PAGES:
+            expected_btn = sum(
+                1 for ctrl in DEFAULT_PAGE_CONTROLS if ctrl.page_key == spec.key and ctrl.menu_type.value == "button"
+            )
+            expected_tab = sum(
+                1 for ctrl in DEFAULT_PAGE_CONTROLS if ctrl.page_key == spec.key and ctrl.menu_type.value == "tab"
+            )
+            node = _find_node_by_name(default_tree, spec.name)
+            self.assertEqual(node["component"], spec.component)
+            self.assertEqual(node["button_count"], expected_btn, spec.name)
+            self.assertEqual(node["tab_count"], expected_tab, spec.name)
 
         # include_controls=true 返回包含 button/tab 的完整树
         full_tree = self._get_menu_tree(include_controls=True)
         full_nodes = _flatten_nodes(full_tree)
         buttons = [n for n in full_nodes if n["menu_type"] == "button"]
         tabs = [n for n in full_nodes if n["menu_type"] == "tab"]
-        self.assertEqual(len(buttons), 18)
-        self.assertEqual(len(tabs), 2)
+        self.assertEqual(len(buttons), sum(1 for c in DEFAULT_PAGE_CONTROLS if c.menu_type.value == "button"))
+        self.assertEqual(len(tabs), sum(1 for c in DEFAULT_PAGE_CONTROLS if c.menu_type.value == "tab"))
 
         role_page = _find_node_by_name(full_tree, "角色管理")
         self.assertEqual(len([c for c in role_page["children"] if c["menu_type"] == "button"]), 4)
@@ -176,7 +186,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         button_node = next(c for c in role_page["children"] if c["menu_type"] == "button")
         tab_node = next(c for c in role_page["children"] if c["menu_type"] == "tab")
 
-        # 合法页面返回 page、buttons、tabs，且严格按 (order, id) 升序
+        # 合法页面返回 page、buttons、tabs，且严格按 (sort, id) 升序
         resp_controls = self.client.get(
             "/api/v1/menu/controls",
             params={"menu_id": role_page["id"]},
@@ -187,8 +197,8 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(controls_data["page"]["id"], role_page["id"])
         self.assertEqual(len(controls_data["buttons"]), 4)
         self.assertEqual(len(controls_data["tabs"]), 2)
-        btn_keys = [(item["order"], item["id"]) for item in controls_data["buttons"]]
-        tab_keys = [(item["order"], item["id"]) for item in controls_data["tabs"]]
+        btn_keys = [(item["sort"], item["id"]) for item in controls_data["buttons"]]
+        tab_keys = [(item["sort"], item["id"]) for item in controls_data["tabs"]]
         self.assertEqual(btn_keys, sorted(btn_keys))
         self.assertEqual(tab_keys, sorted(tab_keys))
         self.assertEqual(
@@ -196,7 +206,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             ["system:role:tab:menu", "system:role:tab:api"],
         )
 
-        # 验证同 order 下按 id 升序排列（创建同 order 两个按钮，随后清理）
+        # 验证同 sort 下按 id 升序排列（创建同 sort 两个按钮，随后清理）
         self.assertEqual(
             self._create_menu(
                 {
@@ -204,7 +214,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                     "name": "同序按钮A",
                     "perms": "test:sort:btn_a",
                     "parent_id": role_page["id"],
-                    "order": 99,
+                    "sort": 99,
                 }
             ).status_code,
             200,
@@ -216,7 +226,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                     "name": "同序按钮B",
                     "perms": "test:sort:btn_b",
                     "parent_id": role_page["id"],
-                    "order": 99,
+                    "sort": 99,
                 }
             ).status_code,
             200,
@@ -226,7 +236,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             params={"menu_id": role_page["id"]},
             headers=self.admin_headers,
         ).json()["data"]["buttons"]
-        sort_pair = [b for b in sorted_btns if b["order"] == 99]
+        sort_pair = [b for b in sorted_btns if b["sort"] == 99]
         try:
             self.assertEqual([b["perms"] for b in sort_pair], ["test:sort:btn_a", "test:sort:btn_b"])
             self.assertLess(sort_pair[0]["id"], sort_pair[1]["id"])
@@ -263,7 +273,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                 "menu_type": "catalog",
                 "name": "测试校验目录",
                 "path": "/test-guard",
-                "order": 99,
+                "sort": 99,
                 "parent_id": 0,
                 "component": "Layout",
             }
@@ -276,7 +286,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                 "menu_type": "menu",
                 "name": "测试校验页面",
                 "path": "guard-page",
-                "order": 1,
+                "sort": 1,
                 "parent_id": cat_node["id"],
                 "component": "/test/guard",
             }
@@ -291,7 +301,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                     "name": "校验按钮",
                     "perms": "test:guard:btn",
                     "parent_id": page_node["id"],
-                    "order": 1,
+                    "sort": 1,
                 }
             ).status_code,
             200,
@@ -303,7 +313,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                     "name": "校验页签",
                     "perms": "test:guard:tab",
                     "parent_id": page_node["id"],
-                    "order": 2,
+                    "sort": 2,
                 }
             ).status_code,
             200,
@@ -327,7 +337,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                             "name": f"非法挂载-{ctrl_type}",
                             "perms": f"test:bad:{ctrl_type}_{invalid_parent}",
                             "parent_id": invalid_parent,
-                            "order": 1,
+                            "sort": 1,
                         }
                     )
                     self.assertEqual(r.status_code, 400, f"parent={invalid_parent}: {r.text}")
@@ -339,7 +349,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                         "name": f"根挂-{ctrl_type}",
                         "perms": f"test:root:{ctrl_type}",
                         "parent_id": 0,
-                        "order": 1,
+                        "sort": 1,
                     }
                 )
                 self.assertIn(r_root_create.status_code, (400, 422), r_root_create.text)
@@ -349,18 +359,16 @@ class TestRbacControlsAndRegression(unittest.TestCase):
 
             # 2) perms 缺失、格式非法、重复拦截
             for ctrl_type in ("button", "tab"):
-                # 缺失 perms：create 触发 422，update 清空触发 400
                 r_missing = self._create_menu(
                     {
                         "menu_type": ctrl_type,
                         "name": "缺少perms",
                         "parent_id": page_node["id"],
-                        "order": 9,
+                        "sort": 9,
                     }
                 )
                 self.assertIn(r_missing.status_code, (400, 422), r_missing.text)
 
-                # 非法 perms 格式
                 for bad_perm in ("invalid", "Test:bad:perm", "1bad:perm", "sys:user:A"):
                     r_bad_fmt = self._create_menu(
                         {
@@ -368,24 +376,22 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                             "name": "格式非法",
                             "perms": bad_perm,
                             "parent_id": page_node["id"],
-                            "order": 9,
+                            "sort": 9,
                         }
                     )
                     self.assertIn(r_bad_fmt.status_code, (400, 422), f"perm={bad_perm}: {r_bad_fmt.text}")
 
-                # 与已有 perms 重复 → 400
                 r_dup = self._create_menu(
                     {
                         "menu_type": ctrl_type,
                         "name": "重复perms",
                         "perms": "system:user:create",
                         "parent_id": page_node["id"],
-                        "order": 9,
+                        "sort": 9,
                     }
                 )
                 self.assertEqual(r_dup.status_code, 400, r_dup.text)
 
-            # update 置空或改为重复 perms → 400
             self.assertEqual(self._update_menu({"id": btn_id, "perms": ""}).status_code, 400)
             self.assertEqual(self._update_menu({"id": tab_id, "perms": "test:guard:btn"}).status_code, 400)
 
@@ -404,7 +410,6 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             self.assertEqual(r_delete_parent.status_code, 400, r_delete_parent.text)
             self.assertEqual(r_delete_parent.json()["code"], 400)
 
-            # 确认页面依然存在
             self.assertEqual(
                 self.client.get(
                     "/api/v1/menu/get",
@@ -454,7 +459,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(expected_menus, baseline_menu_ids)
         self.assertEqual(expected_apis, [("GET", "/api/v1/user/list")])
 
-        # 1) 传入不存在的 menu_id（同时企图清空 api_infos）→ 400 且原权限不变
+        # 1) 传入不存在的 menu_id → 400 且原权限不变
         resp_missing_menu = self.client.post(
             "/api/v1/role/authorized",
             json={"id": role_id, "menu_ids": [sys_catalog["id"], 999999], "api_infos": []},
@@ -481,7 +486,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(resp_orphan_page.status_code, 400, resp_orphan_page.text)
         self.assertEqual(snapshot_role_permissions(), (expected_menus, expected_apis))
 
-        # 4) 传入不存在的 api_infos（同时企图清空 menu_ids）→ 400 且原权限不变
+        # 4) 传入不存在的 api_infos → 400 且原权限不变
         resp_missing_api = self.client.post(
             "/api/v1/role/authorized",
             json={
@@ -495,7 +500,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(snapshot_role_permissions(), (expected_menus, expected_apis))
 
     def test_05_usermenu_userperms_and_depend_permission_isolation(self):
-        # 1) 超管下发检查：usermenu 无 button/tab 且同级按 order 升序；userperms 返回全部 20 个 perms
+        # 1) 超管下发检查：usermenu 无 button/tab 且同级按 sort 升序；userperms 返回全部 perms
         admin_menu_resp = self.client.get("/api/v1/base/usermenu", headers=self.admin_headers)
         self.assertEqual(admin_menu_resp.status_code, 200, admin_menu_resp.text)
         admin_tree = admin_menu_resp.json()["data"]
@@ -504,7 +509,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         admin_perms_resp = self.client.get("/api/v1/base/userperms", headers=self.admin_headers)
         self.assertEqual(admin_perms_resp.status_code, 200, admin_perms_resp.text)
         admin_perms = admin_perms_resp.json()["data"]
-        self.assertEqual(len(admin_perms), 20)
+        self.assertEqual(len(admin_perms), len(DEFAULT_PAGE_CONTROLS))
         self.assertIn("system:role:tab:menu", admin_perms)
         self.assertIn("system:role:tab:api", admin_perms)
 
@@ -553,7 +558,6 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                     role_create_btn["id"],
                     role_menu_tab["id"],
                 ],
-                # 刻意仅授予 /base/userinfo 等无关接口，不授予 /user/create、/role/create、/user/list
                 "api_infos": [{"method": "GET", "path": "/api/v1/base/userinfo"}],
             },
             headers=self.admin_headers,
@@ -567,7 +571,6 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         )
         ortho_headers = {"token": self._login(self.client, "ortho_user", "User123!@#")}
 
-        # userperms 精确返回授予的 3 个控件 perms
         ortho_perms = self.client.get("/api/v1/base/userperms", headers=ortho_headers).json()["data"]
         self.assertEqual(
             ortho_perms,
@@ -577,7 +580,6 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             self.client.get("/api/v1/base/usermenu", headers=ortho_headers).json()["data"]
         )
 
-        # 拥有前端 button perms，但无 role_api 授权 → 后端业务接口返回 403
         resp_list_user_403 = self.client.get("/api/v1/user/list", headers=ortho_headers)
         self.assertEqual(resp_list_user_403.status_code, 403, resp_list_user_403.text)
 
@@ -596,8 +598,8 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(resp_create_role_403.status_code, 403, resp_create_role_403.text)
 
     def _assert_tree_only_menus_and_ordered(self, nodes: list[dict[str, Any]]) -> None:
-        orders = [node["order"] for node in nodes]
-        self.assertEqual(orders, sorted(orders), f"同级菜单未按 order 排序: {orders}")
+        sorts = [node["sort"] for node in nodes]
+        self.assertEqual(sorts, sorted(sorts), f"同级菜单未按 sort 排序: {sorts}")
         for node in nodes:
             self.assertIn(node["menu_type"], ("catalog", "menu"))
             children = node.get("children") or []
@@ -621,12 +623,19 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             role_ids=[any_role_id],
             dept_id=0,
         )
-        self._create_user(
-            username="reg_user_stale_dept",
-            email="reg_stale@example.com",
-            role_ids=[any_role_id],
-            dept_id=888888,
+        # 不存在的部门 ID 在创建时被外键校验逻辑直接拒绝
+        resp_bad_dept = self.client.post(
+            "/api/v1/user/create",
+            json={
+                "username": "reg_user_bad_dept",
+                "email": "reg_bad@example.com",
+                "password": "User123!@#",
+                "role_ids": [any_role_id],
+                "dept_id": 888888,
+            },
+            headers=self.admin_headers,
         )
+        self.assertEqual(resp_bad_dept.status_code, 400, resp_bad_dept.text)
 
         resp = self.client.get(
             "/api/v1/user/list",
@@ -636,7 +645,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(resp.status_code, 200, resp.text)
         by_name = {item["username"]: item for item in resp.json()["data"]}
 
-        for uname in ("reg_user_valid_dept", "reg_user_zero_dept", "reg_user_stale_dept"):
+        for uname in ("reg_user_valid_dept", "reg_user_zero_dept"):
             self.assertIn(uname, by_name)
             self.assertNotIn("password", by_name[uname])
             self.assertIsInstance(by_name[uname]["roles"], list)
@@ -645,7 +654,6 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(by_name["reg_user_valid_dept"]["dept"]["id"], valid_dept_id)
         self.assertEqual(by_name["reg_user_valid_dept"]["dept"]["name"], "回归正常部门")
         self.assertEqual(by_name["reg_user_zero_dept"]["dept"], {})
-        self.assertEqual(by_name["reg_user_stale_dept"]["dept"], {})
 
     def test_07_dept_update_closure_and_cycle_guard(self):
         root_a = self._create_dept("部门树根A")
@@ -657,7 +665,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         for bad_parent in (child_b, grandchild_c, 999999):
             r_bad = self.client.post(
                 "/api/v1/dept/update",
-                json={"id": child_b, "name": "部门子B", "parent_id": bad_parent, "order": 0, "desc": ""},
+                json={"id": child_b, "name": "部门子B", "parent_id": bad_parent, "sort": 0, "desc": ""},
                 headers=self.admin_headers,
             )
             self.assertEqual(r_bad.status_code, 400, f"bad_parent={bad_parent}: {r_bad.text}")
@@ -665,7 +673,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         # 将 child_b 迁移至 root_x 下，验证整棵子树闭包重建正确
         r_move = self.client.post(
             "/api/v1/dept/update",
-            json={"id": child_b, "name": "部门子B-迁移", "parent_id": root_x, "order": 1, "desc": "moved"},
+            json={"id": child_b, "name": "部门子B-迁移", "parent_id": root_x, "sort": 1, "desc": "moved"},
             headers=self.admin_headers,
         )
         self.assertEqual(r_move.status_code, 200, r_move.text)
@@ -692,8 +700,8 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             {(root_x, root_x, 0), (root_x, child_b, 1), (root_x, grandchild_c, 2)},
         )
 
-    def test_08_auditlog_time_filters_and_password_masking(self):
-        # 1) 创建用户并修改密码，验证敏感密码字段写入审计日志前已脱敏
+    def test_08_auditlog_time_filters_trace_id_and_password_masking(self):
+        # 1) 创建用户并修改密码，验证敏感密码字段脱敏及异步写入 trace_id
         self._create_user(
             username="audit_pwd_user",
             email="audit_pwd@example.com",
@@ -703,9 +711,10 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         resp_pwd = self.client.post(
             "/api/v1/base/update_password",
             json={"old_password": "MyRawPassword!99", "new_password": "NewRawPassword!88"},
-            headers=pwd_headers,
+            headers={**pwd_headers, "X-Request-ID": "trace-audit-test-001"},
         )
         self.assertEqual(resp_pwd.status_code, 200, resp_pwd.text)
+        self.assertEqual(resp_pwd.headers.get("X-Request-ID"), "trace-audit-test-001")
 
         # 2) 验证时间参数（无参、空串、naive、UTC/带时区）均返回 200
         time_param_cases = [
@@ -722,7 +731,9 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             )
             self.assertEqual(r.status_code, 200, f"params={params}: {r.text}")
 
-        # 3) 验证审计日志记录中 password / old_password / new_password 均脱敏为 "***"
+        # 3) 等待异步审计任务落库后验证密码脱敏与 trace_id 字段
+        self.client.portal.call(flush_pending_audit_logs)
+
         async def fetch_sensitive_logs() -> tuple[AuditLog | None, AuditLog | None]:
             async with database.AsyncSessionLocal() as session:
                 create_log = await session.scalar(
@@ -746,16 +757,18 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertNotIn("MyRawPassword!99", str(create_log.request_args))
         self.assertTrue(bool(create_log.module))
         self.assertTrue(bool(create_log.summary))
+        self.assertTrue(bool(create_log.trace_id))
 
         self.assertIsNotNone(pwd_log)
         assert pwd_log is not None
         self.assertEqual(pwd_log.request_args["old_password"], "***")
         self.assertEqual(pwd_log.request_args["new_password"], "***")
+        self.assertEqual(pwd_log.trace_id, "trace-audit-test-001")
         self.assertNotIn("MyRawPassword!99", str(pwd_log.request_args))
         self.assertNotIn("NewRawPassword!88", str(pwd_log.request_args))
 
-    def test_09_menu_control_is_active_toggle_and_filtering(self):
-        """验证 Menu.is_active 停用后在 /base/userperms 过滤但仍保留在管理树中，重新激活后恢复。"""
+    def test_09_menu_control_status_toggle_and_filtering(self):
+        """验证 Menu.status 停用后在 /base/userperms 过滤但仍保留在管理树中，重新激活后恢复。"""
         tree = self._get_menu_tree(include_controls=True)
         role_page = _find_node_by_name(tree, "角色管理")
         user_page = _find_node_by_name(tree, "用户管理")
@@ -771,7 +784,6 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             if ctrl["menu_type"] == "tab" and ctrl["perms"] == "system:role:tab:api"
         )
 
-        # 创建一个拥有这些控件的普通角色与用户
         role_id = self._create_role("active_toggle_role", "测试激活开关")
         auth_resp = self.client.post(
             "/api/v1/role/authorized",
@@ -790,22 +802,21 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         )
         user_headers = {"token": self._login(self.client, "active_toggle_user", "User123!@#")}
 
-        # 初始状态（is_active=True）：超管与该用户均拥有这两个 perms
-        self.assertTrue(target_btn["is_active"])
-        self.assertTrue(target_tab["is_active"])
+        # 初始状态（status=0）：超管与该用户均拥有这两个 perms
+        self.assertEqual(target_btn["status"], CommonStatus.NORMAL.value)
+        self.assertEqual(target_tab["status"], CommonStatus.NORMAL.value)
         admin_perms_before = self.client.get("/api/v1/base/userperms", headers=self.admin_headers).json()["data"]
         user_perms_before = self.client.get("/api/v1/base/userperms", headers=user_headers).json()["data"]
         self.assertIn("system:user:create", admin_perms_before)
         self.assertIn("system:role:tab:api", admin_perms_before)
         self.assertEqual(user_perms_before, ["system:role:tab:api", "system:user:create"])
 
-        # 停用这两个控件（局部更新仅传 id 与 is_active）
+        # 停用这两个控件（局部更新仅传 id 与 status）
         try:
             for ctrl_id in (target_btn["id"], target_tab["id"]):
-                resp_off = self._update_menu({"id": ctrl_id, "is_active": False})
+                resp_off = self._update_menu({"id": ctrl_id, "status": CommonStatus.DISABLED.value})
                 self.assertEqual(resp_off.status_code, 200, resp_off.text)
 
-            # /menu/controls 与 /menu/list?include_controls=true 仍可看到并反映 is_active=False
             controls_resp = self.client.get(
                 "/api/v1/menu/controls",
                 params={"menu_id": role_page["id"]},
@@ -813,18 +824,16 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             )
             self.assertEqual(controls_resp.status_code, 200, controls_resp.text)
             tab_item = next(t for t in controls_resp.json()["data"]["tabs"] if t["id"] == target_tab["id"])
-            self.assertFalse(tab_item["is_active"])
+            self.assertEqual(tab_item["status"], CommonStatus.DISABLED.value)
 
-            # /base/userperms 对超管与普通用户均过滤掉已停用控件
             admin_perms_off = self.client.get("/api/v1/base/userperms", headers=self.admin_headers).json()["data"]
             user_perms_off = self.client.get("/api/v1/base/userperms", headers=user_headers).json()["data"]
             self.assertNotIn("system:user:create", admin_perms_off)
             self.assertNotIn("system:role:tab:api", admin_perms_off)
             self.assertEqual(user_perms_off, [])
         finally:
-            # 恢复激活状态，确保测试后状态干净
             for ctrl_id in (target_btn["id"], target_tab["id"]):
-                resp_on = self._update_menu({"id": ctrl_id, "is_active": True})
+                resp_on = self._update_menu({"id": ctrl_id, "status": CommonStatus.NORMAL.value})
                 self.assertEqual(resp_on.status_code, 200, resp_on.text)
 
         user_perms_restored = self.client.get("/api/v1/base/userperms", headers=user_headers).json()["data"]
@@ -854,37 +863,34 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         )
         normal_headers = {"token": self._login(self.client, "dept_normal_editor", "User123!@#")}
 
-        # 非超级管理员试图将顶级部门迁移至其他父部门 -> 403
         r_forbidden_up = self.client.post(
             "/api/v1/dept/update",
-            json={"id": dept_target, "name": "权限测试待迁部", "parent_id": dept_parent, "order": 0, "desc": ""},
+            json={"id": dept_target, "name": "权限测试待迁部", "parent_id": dept_parent, "sort": 0, "desc": ""},
             headers=normal_headers,
         )
         self.assertEqual(r_forbidden_up.status_code, 403, r_forbidden_up.text)
         self.assertIn("仅超级管理员允许修改父级部门", r_forbidden_up.text)
 
-        # 非超级管理员保持 parent_id=0 不变，仅修改 desc/order -> 200
         r_normal_fields = self.client.post(
             "/api/v1/dept/update",
             json={
                 "id": dept_target,
                 "name": "权限测试待迁部",
                 "parent_id": 0,
-                "order": 2,
+                "sort": 2,
                 "desc": "普通用户修改备注",
             },
             headers=normal_headers,
         )
         self.assertEqual(r_normal_fields.status_code, 200, r_normal_fields.text)
 
-        # 超级管理员将顶级部门移入 dept_parent -> 200 且闭包重建正确
         r_admin_move = self.client.post(
             "/api/v1/dept/update",
             json={
                 "id": dept_target,
                 "name": "权限测试待迁部",
                 "parent_id": dept_parent,
-                "order": 2,
+                "sort": 2,
                 "desc": "普通用户修改备注",
             },
             headers=self.admin_headers,
@@ -907,28 +913,26 @@ class TestRbacControlsAndRegression(unittest.TestCase):
             {(dept_parent, dept_target, 1), (dept_target, dept_target, 0)},
         )
 
-        # 非超级管理员试图将子部门改回顶级部门 -> 403
         r_forbidden_reset = self.client.post(
             "/api/v1/dept/update",
             json={
                 "id": dept_target,
                 "name": "权限测试待迁部",
                 "parent_id": 0,
-                "order": 2,
+                "sort": 2,
                 "desc": "普通用户修改备注",
             },
             headers=normal_headers,
         )
         self.assertEqual(r_forbidden_reset.status_code, 403, r_forbidden_reset.text)
 
-        # 超级管理员将子部门改回顶级部门 -> 200
         r_admin_reset = self.client.post(
             "/api/v1/dept/update",
             json={
                 "id": dept_target,
                 "name": "权限测试待迁部",
                 "parent_id": 0,
-                "order": 2,
+                "sort": 2,
                 "desc": "普通用户修改备注",
             },
             headers=self.admin_headers,
@@ -938,6 +942,228 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         parent_after_reset, closures_after_reset = self.client.portal.call(fetch_dept_and_closures)
         self.assertEqual(parent_after_reset, 0)
         self.assertEqual(closures_after_reset, {(dept_target, dept_target, 0)})
+
+    def test_11_self_builtin_superuser_protection_and_reset_password(self):
+        """验证自身保护、最后一个启用超管保护、内置角色/菜单保护及随机强密码重置。"""
+
+        async def fetch_admin_id() -> int:
+            async with database.AsyncSessionLocal() as session:
+                uid = await session.scalar(select(User.id).where(User.username == "admin"))
+                assert uid is not None
+                return int(uid)
+
+        admin_id = self.client.portal.call(fetch_admin_id)
+
+        # 1) 禁止删除或停用自己
+        r_del_self = self.client.delete(
+            "/api/v1/user/delete",
+            params={"user_id": admin_id},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_del_self.status_code, 400, r_del_self.text)
+
+        r_disable_self = self.client.post(
+            "/api/v1/user/update",
+            json={"id": admin_id, "status": CommonStatus.DISABLED.value},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_disable_self.status_code, 400, r_disable_self.text)
+
+        # 2) 创建另一个超管，禁止从外部删除/停用最后一个启用超管
+        second_super_id = self._create_user(
+            username="second_super",
+            email="second_super@example.com",
+            password="SuperUser!123",
+            is_superuser=True,
+        )
+        second_headers = {"token": self._login(self.client, "second_super", "SuperUser!123")}
+        # 先删除 admin -> 成功（因为还有 second_super）? 不破坏后续状态，我们反过来测试：
+        # 先用 admin 停用 second_super -> 成功；此时 admin 是唯一启用超管，用 admin 无法降级自己
+        r_disable_second = self.client.post(
+            "/api/v1/user/update",
+            json={"id": second_super_id, "status": CommonStatus.DISABLED.value},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_disable_second.status_code, 200, r_disable_second.text)
+        # second_super 已停用，其旧 token 被拒绝
+        self.assertEqual(
+            self.client.get("/api/v1/base/userinfo", headers=second_headers).status_code,
+            401,
+        )
+        # admin 作为最后一个启用超管，不能被降级为普通用户
+        r_demote_last = self.client.post(
+            "/api/v1/user/update",
+            json={"id": admin_id, "is_superuser": False},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_demote_last.status_code, 400, r_demote_last.text)
+
+        # 3) 内置角色与内置菜单禁止删除，内置角色禁止修改编码
+        role_list = self.client.get("/api/v1/role/list", headers=self.admin_headers).json()["data"]
+        builtin_role = next(r for r in role_list if r["is_builtin"])
+        r_del_builtin_role = self.client.delete(
+            "/api/v1/role/delete",
+            params={"role_id": builtin_role["id"]},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_del_builtin_role.status_code, 400, r_del_builtin_role.text)
+
+        r_chg_builtin_code = self.client.post(
+            "/api/v1/role/update",
+            json={"id": builtin_role["id"], "code": "hacked_code"},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_chg_builtin_code.status_code, 400, r_chg_builtin_code.text)
+
+        tree = self._get_menu_tree()
+        user_page = _find_node_by_name(tree, "用户管理")
+        r_del_builtin_menu = self._delete_menu(user_page["id"])
+        self.assertEqual(r_del_builtin_menu.status_code, 400, r_del_builtin_menu.text)
+
+        # 4) reset_password 自动生成 12 位强密码 + 设置 must_change_password=True + 吊销旧 Token
+        target_uid = self._create_user(
+            username="reset_pwd_target",
+            email="reset_pwd_target@example.com",
+            password="InitialPwd!123",
+        )
+        old_headers = {"token": self._login(self.client, "reset_pwd_target", "InitialPwd!123")}
+
+        r_reset_auto = self.client.post(
+            "/api/v1/user/reset_password",
+            json={"user_id": target_uid},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_reset_auto.status_code, 200, r_reset_auto.text)
+        generated_pwd = r_reset_auto.json()["data"]["new_password"]
+        self.assertEqual(len(generated_pwd), 12)
+        self.assertNotEqual(generated_pwd, "123456")
+
+        # 旧密码与旧 token 失效
+        self.assertEqual(
+            self.client.get("/api/v1/base/userinfo", headers=old_headers).status_code,
+            401,
+        )
+        # 新密码可正常登录且 must_change_password=True
+        new_token = self._login(self.client, "reset_pwd_target", generated_pwd)
+        me_resp = self.client.get("/api/v1/base/userinfo", headers={"token": new_token})
+        self.assertEqual(me_resp.status_code, 200)
+        self.assertTrue(me_resp.json()["data"]["must_change_password"])
+
+        # 指定新密码重置
+        r_reset_manual = self.client.post(
+            "/api/v1/user/reset_password",
+            json={"user_id": target_uid, "new_password": "ManualNew!789"},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(r_reset_manual.status_code, 200, r_reset_manual.text)
+        self.assertEqual(r_reset_manual.json()["data"]["new_password"], "ManualNew!789")
+        self._login(self.client, "reset_pwd_target", "ManualNew!789")
+
+    def test_12_cache_menu_api_public_api_and_error_log(self):
+        """验证轻量命名空间缓存失效、is_public/menu_api 鉴权以及未捕获异常写入 ErrorLog。"""
+        # 1) LocalCache 命名空间版本号失效
+        c = LocalCache()
+        v1 = c.get_version("dict")
+        c.set("dict", "k1", "v1")
+        self.assertEqual(c.get("dict", "k1"), "v1")
+        v2 = c.invalidate("dict")
+        self.assertEqual(v2, v1 + 1)
+        self.assertIsNone(c.get("dict", "k1"))
+
+        # 2) menu_api 与 is_public 鉴权验证
+        role_id = self._create_role("menu_api_role", "测试按钮绑定API与公开API")
+        self._create_user(
+            username="menu_api_user",
+            email="menu_api_user@example.com",
+            role_ids=[role_id],
+        )
+        user_headers = {"token": self._login(self.client, "menu_api_user", "User123!@#")}
+
+        # 初始无 /api/v1/role/list 权限 -> 403
+        self.assertEqual(self.client.get("/api/v1/role/list", headers=user_headers).status_code, 403)
+
+        async def bind_menu_api_and_public() -> tuple[int, int]:
+            async with database.AsyncSessionLocal() as session:
+                role_list_api = await session.scalar(
+                    select(Api).where(Api.method == "GET", Api.path == "/api/v1/role/list")
+                )
+                dept_list_api = await session.scalar(
+                    select(Api).where(Api.method == "GET", Api.path == "/api/v1/dept/list")
+                )
+                role_btn = await session.scalar(select(Menu).where(Menu.perms == "system:role:create"))
+                role_page = await session.scalar(select(Menu).where(Menu.path == "role"))
+                sys_cat = await session.scalar(select(Menu).where(Menu.path == "/system"))
+                role_obj = await session.scalar(
+                    select(Role).options(selectinload(Role.menus)).where(Role.id == role_id)
+                )
+                assert all([role_list_api, dept_list_api, role_btn, role_page, sys_cat, role_obj])
+
+                dept_list_api.is_public = True
+                role_btn_loaded = await session.scalar(
+                    select(Menu).options(selectinload(Menu.apis)).where(Menu.id == role_btn.id)
+                )
+                assert role_btn_loaded is not None
+                role_btn_loaded.apis = [role_list_api]
+                role_obj.menus = [sys_cat, role_page, role_btn_loaded]
+                await session.commit()
+                return dept_list_api.id, role_btn_loaded.id
+
+        dept_api_id, role_btn_id = self.client.portal.call(bind_menu_api_and_public)
+        try:
+            # 绑定 menu_api 后允许访问 /api/v1/role/list，且 is_public=True 允许访问 /api/v1/dept/list
+            self.assertEqual(self.client.get("/api/v1/role/list", headers=user_headers).status_code, 200)
+            self.assertEqual(self.client.get("/api/v1/dept/list", headers=user_headers).status_code, 200)
+        finally:
+
+            async def cleanup_api_flags() -> None:
+                async with database.AsyncSessionLocal() as session:
+                    dept_api = await session.scalar(select(Api).where(Api.id == dept_api_id))
+                    if dept_api is not None:
+                        dept_api.is_public = False
+                    btn = await session.scalar(
+                        select(Menu).options(selectinload(Menu.apis)).where(Menu.id == role_btn_id)
+                    )
+                    if btn is not None:
+                        btn.apis = []
+                    await session.commit()
+
+            self.client.portal.call(cleanup_api_flags)
+
+        # 3) 未捕获异常写入 ErrorLog 并返回 500 + trace_id
+        from starlette.requests import Request
+
+        from app.core.exceptions import UnhandledExceptionHandle
+
+        async def trigger_error_handle() -> str:
+            scope = {
+                "type": "http",
+                "method": "GET",
+                "path": "/api/v1/test-boom",
+                "query_string": b"foo=bar",
+                "headers": [],
+                "state": {"trace_id": "trace-boom-001", "client_ip": "127.0.0.1", "user_agent": "pytest"},
+            }
+            req = Request(scope)
+            try:
+                raise RuntimeError("boom-for-test")
+            except RuntimeError as exc:
+                resp = await UnhandledExceptionHandle(req, exc)
+                self.assertEqual(resp.status_code, 500)
+                self.assertEqual(resp.headers.get("X-Request-ID"), "trace-boom-001")
+                await flush_pending_error_logs()
+                return "trace-boom-001"
+
+        trace_id = self.client.portal.call(trigger_error_handle)
+
+        async def fetch_error_log() -> ErrorLog | None:
+            async with database.AsyncSessionLocal() as session:
+                return await session.scalar(select(ErrorLog).where(ErrorLog.trace_id == trace_id))
+
+        err_row = self.client.portal.call(fetch_error_log)
+        self.assertIsNotNone(err_row)
+        assert err_row is not None
+        self.assertEqual(err_row.exception_name, "RuntimeError")
+        self.assertIn("boom-for-test", err_row.exception_message)
 
 
 if __name__ == "__main__":

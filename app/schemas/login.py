@@ -5,8 +5,8 @@ from pydantic import BaseModel, Field
 
 
 class CredentialsSchema(BaseModel):
-    username: str = Field(..., description="用户名称", example="admin")
-    password: str = Field(..., description="密码", example="123456")
+    username: str = Field(..., description="用户名称", examples=["admin"])
+    password: str = Field(..., description="密码", examples=["Admin@123456"])
 
 
 class JWTOut(BaseModel):
@@ -29,3 +29,5 @@ class JWTPayload(BaseModel):
     is_superuser: bool
     token_type: Literal["access", "refresh"]
     exp: datetime
+    token_version: int | None = None
+    session_id: str | None = None

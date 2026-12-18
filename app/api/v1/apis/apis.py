@@ -20,6 +20,7 @@ async def list_api(
     path: Optional[str] = Query(None, description="API路径"),
     summary: Optional[str] = Query(None, description="API简介"),
     tags: Optional[str] = Query(None, description="API模块"),
+    is_public: Optional[bool] = Query(None, description="是否免权限"),
     session: AsyncSession = Depends(get_session),
 ):
     where_clauses = []
@@ -29,6 +30,8 @@ async def list_api(
         where_clauses.append(Api.summary.contains(summary))
     if tags:
         where_clauses.append(Api.tags.contains(tags))
+    if is_public is not None:
+        where_clauses.append(Api.is_public.is_(is_public))
 
     total, api_objs = await api_controller.list(
         session,
