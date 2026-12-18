@@ -717,9 +717,12 @@ class TestRbacControlsAndRegression(unittest.TestCase):
         self.assertEqual(resp_pwd.status_code, 200, resp_pwd.text)
         self.assertEqual(resp_pwd.headers.get("X-Request-ID"), "trace-audit-test-001")
 
-        # 2) 验证时间参数（无参、空串、naive、UTC/带时区）均返回 200
+        # 2) 验证时间与状态码查询参数（无参、空串、整数、naive、UTC/带时区）均返回 200
         time_param_cases = [
             {},
+            {"status": ""},
+            {"status": "", "start_time": "", "end_time": ""},
+            {"status": 200},
             {"start_time": "", "end_time": ""},
             {"start_time": "2020-01-01T00:00:00", "end_time": "2099-12-31T23:59:59"},
             {"start_time": "2020-01-01T00:00:00Z", "end_time": "2099-12-31T23:59:59+08:00"},

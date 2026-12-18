@@ -38,7 +38,7 @@ async def get_audit_log_list(
     summary: str = Query("", description="接口描述"),
     path: str = Query("", description="请求路径"),
     trace_id: str = Query("", description="链路追踪ID"),
-    status: Optional[int] = Query(None, description="状态码"),
+    status: Annotated[Optional[int], BeforeValidator(_empty_str_to_none), Query(description="状态码")] = None,
     start_time: Annotated[Optional[datetime], BeforeValidator(_empty_str_to_none), Query(description="开始时间")] = (
         None
     ),

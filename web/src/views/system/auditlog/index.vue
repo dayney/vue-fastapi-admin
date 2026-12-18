@@ -3,7 +3,7 @@
     <CrudTable
       ref="tableRef"
       v-model:query-items="queryItems"
-      :get-data="auditLogApi.getList"
+      :get-data="fetchAuditLogs"
       @reset="handleResetExtra"
     >
       <template #queryBar>
@@ -267,6 +267,24 @@ const queryItems = ref<AuditLogQuery>({
 
 const drawerVisible = ref(false)
 const activeDetail = ref<AuditLogItem | null>(null)
+
+function normalizeStatusQuery(status: AuditLogQuery['status']): number | undefined {
+  if (status === null || status === undefined) return undefined
+  if (typeof status === 'number') {
+    return Number.isInteger(status) ? status : undefined
+  }
+  const trimmed = status.trim()
+  if (!trimmed) return undefined
+  const parsed = Number(trimmed)
+  return Number.isInteger(parsed) ? parsed : undefined
+}
+
+function fetchAuditLogs(params: AuditLogQuery) {
+  return auditLogApi.getList({
+    ...params,
+    status: normalizeStatusQuery(params.status),
+  })
+}
 
 function resolveMethodTagType(method: string) {
   return METHOD_TAG_MAP[method.toUpperCase()] ?? 'info'

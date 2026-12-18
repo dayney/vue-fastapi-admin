@@ -7,7 +7,12 @@
     </template>
 
     <template #action>
-      <el-button type="primary" :loading="loading" @click="fetchMonitor">
+      <el-button
+        v-permission="'system:monitor:query'"
+        type="primary"
+        :loading="loading"
+        @click="fetchMonitor"
+      >
         <AppIcon icon="material-symbols:refresh" size="sm" class="mr-1.5" />
         {{ t('views.monitor.refreshBtn') }}
       </el-button>
