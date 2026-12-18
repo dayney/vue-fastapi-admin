@@ -62,7 +62,7 @@
         </button>
       </el-tooltip>
 
-      <!-- wave3-integrate: MessageBell -->
+      <MessageBell />
 
       <!-- 语言切换（无需刷新） -->
       <el-dropdown trigger="click" @command="handleLocaleChange">
@@ -175,6 +175,7 @@ import { useFullscreen } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { authApi } from '@/api/auth'
 import AppIcon from '@/components/icon/AppIcon.vue'
+import MessageBell from '@/components/notify/MessageBell.vue'
 import { LOCALE_OPTIONS, resolveRouteTitle, type SupportedLocale } from '@/i18n'
 import { useAppStore, useUserStore } from '@/stores'
 import { useSiteStore } from '@/stores/site'
