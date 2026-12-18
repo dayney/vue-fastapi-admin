@@ -7,7 +7,7 @@
 本项目后端代码**只能**使用以下已选型技术栈与库版本（来自 [pyproject.toml](../pyproject.toml)）：
 
 - **运行时与包管理**：Python >= 3.11 + `uv`
-- **Web 与校验**：FastAPI >= 0.115 + Uvicorn + Pydantic v2（`>= 2.10`、`pydantic-settings`）
+- **Web 与校验**：FastAPI >= 0.115 + Uvicorn + Pydantic v2（`>= 2.10`、`pydantic-settings`）+ `python-multipart`（支持 `UploadFile` / `Form` 上传）
 - **异步数据库与迁移**：SQLAlchemy 2.0 异步会话（`AsyncSession`）+ `asyncpg` + Alembic
 - **鉴权与安全**：PyJWT + `pwdlib[argon2]`
 - **日志与质检**：Loguru（统一通过 `app.log.logger`）+ Ruff（`E`, `F`, `I`, `ASYNC`, `TID`）+ pytest / `pytest-asyncio` / `httpx`
