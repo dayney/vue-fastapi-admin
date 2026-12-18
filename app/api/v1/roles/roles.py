@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.controllers import role_controller
+from app.core.data_scope import invalidate_permission_cache
 from app.core.database import get_session
 from app.models.admin import Role
 from app.models.base import orm_to_dict
@@ -86,6 +87,7 @@ async def update_role(
 
     await role_controller.update(session, id=role_in.id, obj_in=role_in)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Updated Successfully")
 
 
@@ -99,6 +101,7 @@ async def delete_role(
         raise HTTPException(status_code=400, detail="内置角色不允许删除")
     await role_controller.remove(session, id=role_id)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Deleted Success")
 
 
@@ -132,4 +135,5 @@ async def update_role_authorized(
         menu_ids=role_in.menu_ids,
         api_infos=role_in.api_infos,
     )
+    invalidate_permission_cache()
     return Success(msg="Updated Successfully")

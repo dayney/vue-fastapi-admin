@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers.api import api_controller
+from app.core.data_scope import invalidate_permission_cache
 from app.core.database import get_session
 from app.models.admin import Api
 from app.models.base import orm_to_dict
@@ -61,6 +62,7 @@ async def create_api(
 ):
     await api_controller.create(session, obj_in=api_in)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Created Successfully")
 
 
@@ -71,6 +73,7 @@ async def update_api(
 ):
     await api_controller.update(session, id=api_in.id, obj_in=api_in)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Update Successfully")
 
 
@@ -81,6 +84,7 @@ async def delete_api(
 ):
     await api_controller.remove(session, id=api_id)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Deleted Success")
 
 
@@ -88,4 +92,5 @@ async def delete_api(
 async def refresh_api(session: AsyncSession = Depends(get_session)):
     await api_controller.refresh_api(session)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="OK")

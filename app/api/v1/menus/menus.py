@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers.menu import menu_controller
+from app.core.data_scope import invalidate_permission_cache
 from app.core.database import get_session
 from app.models.admin import Menu
 from app.models.base import orm_to_dict
@@ -62,6 +63,8 @@ async def create_menu(
     if menu_in.api_ids:
         await menu_controller.bind_apis(session, menu_obj, menu_in.api_ids)
     await session.commit()
+    if menu_in.api_ids:
+        invalidate_permission_cache()
     return Success(msg="Created Success")
 
 
@@ -121,6 +124,7 @@ async def update_menu(
     if menu_in.api_ids is not None:
         await menu_controller.bind_apis(session, menu_obj, menu_in.api_ids)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Updated Success")
 
 
@@ -136,4 +140,5 @@ async def delete_menu(
     if child_menu_count:
         return Fail(msg="Cannot delete a menu with child menus")
     await menu_controller.remove_menu(session, id=id)
+    invalidate_permission_cache()
     return Success(msg="Deleted Success")

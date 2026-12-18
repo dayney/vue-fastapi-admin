@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
+from sqlalchemy.orm import selectinload
 
 from app.api.v1.base import base_router
 from app.api.v1.base.security import router as base_security_router
@@ -809,3 +810,236 @@ class TestSecurityLogAndMonitor(unittest.TestCase):
         self.assertEqual(len(dash["login_trend_7d"]), 7)
         self.assertGreaterEqual(len(dash["recent_operate_logs"]), 1)
         self.assertLessEqual(len(dash["recent_operate_logs"]), 5)
+
+    def test_08_production_app_full_integration(self):
+        """验证真实生产 app 的全量路由挂载、验证码/锁定/维护登录链路、会话闲置超时、Retry-After 与数据权限接线。"""
+        from app import app as prod_app
+        from app.models.admin import Api
+        from app.models.post import Post
+        from app.utils.jwt_utils import decode_token
+
+        # 验证 HttpExcHandle 透传 Retry-After 响应头
+        rate_limiter.reset("test_scope")
+        for _ in range(3):
+            self.assertEqual(self.client.get("/api/v1/test/limited").status_code, 200)
+        limited_resp = self.client.get("/api/v1/test/limited")
+        self.assertEqual(limited_resp.status_code, 429)
+        self.assertIn("Retry-After", limited_resp.headers)
+        rate_limiter.reset("test_scope")
+
+        with TestClient(prod_app, raise_server_exceptions=False) as prod_client:
+            # 1) 生产 app 根级健康检查
+            self.assertEqual(prod_client.get("/health").status_code, 200)
+            self.assertEqual(prod_client.get("/ready").status_code, 200)
+
+            # 2) 登录获取 admin token 与普通用户 token，验证 /post/all 与 /monitor/dashboard 对普通用户放行
+            admin_login = prod_client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+            )
+            self.assertEqual(admin_login.status_code, 200, admin_login.text)
+            admin_data = admin_login.json()["data"]
+            self.assertFalse(admin_data["must_change_password"])
+            admin_headers = {"token": admin_data["access_token"]}
+
+            plain_login = prod_client.post(
+                "/api/v1/base/access_token",
+                json={"username": "plain_log_user", "password": "PlainUser!123"},
+            )
+            self.assertEqual(plain_login.status_code, 200, plain_login.text)
+            plain_data = plain_login.json()["data"]
+            plain_headers = {"token": plain_data["access_token"]}
+
+            self.assertEqual(prod_client.get("/api/v1/post/all", headers=plain_headers).status_code, 200)
+            self.assertEqual(prod_client.get("/api/v1/monitor/dashboard", headers=plain_headers).status_code, 200)
+            self.assertEqual(prod_client.get("/api/v1/post/list", headers=plain_headers).status_code, 403)
+            self.assertEqual(prod_client.get("/api/v1/monitor/server", headers=plain_headers).status_code, 403)
+
+            # 3) 验证 /userinfo 返回 avatar、roles、must_change_password、preferences、dept_id
+            userinfo = prod_client.get("/api/v1/base/userinfo", headers=admin_headers)
+            self.assertEqual(userinfo.status_code, 200, userinfo.text)
+            u_data = userinfo.json()["data"]
+            for field in ("avatar", "roles", "must_change_password", "preferences", "dept_id"):
+                self.assertIn(field, u_data)
+            self.assertEqual(u_data["avatar"], "")
+
+            # 4) 验证 /refresh_token 保留 session_id，且闲置超时后会话自动吊销并返回 401
+            refresh_resp = prod_client.post(
+                "/api/v1/base/refresh_token",
+                json={"refresh_token": plain_data["refresh_token"]},
+            )
+            self.assertEqual(refresh_resp.status_code, 200, refresh_resp.text)
+            refreshed_access = refresh_resp.json()["data"]["access_token"]
+            plain_sid = decode_token(refreshed_access, expected_type="access").get("session_id")
+            self.assertTrue(bool(plain_sid))
+
+            async def _expire_session_idle() -> None:
+                async with database.AsyncSessionLocal() as session:
+                    await session.execute(
+                        update(UserSession)
+                        .where(UserSession.session_id == plain_sid)
+                        .values(last_active_at=datetime.now(timezone.utc) - timedelta(minutes=180))
+                    )
+                    await session.commit()
+
+            prod_client.portal.call(_expire_session_idle)
+            idle_401 = prod_client.get("/api/v1/base/userinfo", headers={"token": refreshed_access})
+            self.assertEqual(idle_401.status_code, 401, idle_401.text)
+            refresh_401 = prod_client.post(
+                "/api/v1/base/refresh_token",
+                json={"refresh_token": plain_data["refresh_token"]},
+            )
+            self.assertEqual(refresh_401.status_code, 401, refresh_401.text)
+
+            # 5) 验证验证码登录全流程（开启 captcha_enabled=true）
+            old_cap = prod_client.portal.call(self._set_config, "security.captcha_enabled", "true")
+            try:
+                fail_no_cap = prod_client.post(
+                    "/api/v1/base/access_token",
+                    json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                )
+                self.assertEqual(fail_no_cap.status_code, 400, fail_no_cap.text)
+
+                cap_resp = prod_client.get("/api/v1/base/captcha")
+                self.assertEqual(cap_resp.status_code, 200, cap_resp.text)
+                cid = cap_resp.json()["data"]["captcha_id"]
+
+                async def _read_cap_code() -> str:
+                    async with database.AsyncSessionLocal() as session:
+                        rec = await session.scalar(select(LoginCaptcha).where(LoginCaptcha.captcha_id == cid))
+                        assert rec is not None
+                        return rec.code
+
+                ccode = prod_client.portal.call(_read_cap_code)
+                ok_cap_login = prod_client.post(
+                    "/api/v1/base/access_token",
+                    json={
+                        "username": "admin",
+                        "password": TEST_ADMIN_PASSWORD,
+                        "captcha_id": cid,
+                        "captcha_code": ccode,
+                    },
+                )
+                self.assertEqual(ok_cap_login.status_code, 200, ok_cap_login.text)
+            finally:
+                prod_client.portal.call(self._set_config, "security.captcha_enabled", old_cap)
+
+            # 6) 验证登录失败 5 次触发 423 锁定，以及维护模式 503 拦截非超管
+            lock_uid = self._create_user_via_api(
+                username="prod_lock_user",
+                email="prod_lock@example.com",
+                password="ProdLock!123",
+            )
+            for _ in range(5):
+                bad_pwd = prod_client.post(
+                    "/api/v1/base/access_token",
+                    json={"username": "prod_lock_user", "password": "WrongPassword!"},
+                )
+                self.assertEqual(bad_pwd.status_code, 400)
+            locked_423 = prod_client.post(
+                "/api/v1/base/access_token",
+                json={"username": "prod_lock_user", "password": "ProdLock!123"},
+            )
+            self.assertEqual(locked_423.status_code, 423, locked_423.text)
+
+            async def _unlock_user() -> None:
+                async with database.AsyncSessionLocal() as session:
+                    await clear_login_failures(session, "prod_lock_user")
+                    await session.commit()
+
+            prod_client.portal.call(_unlock_user)
+
+            old_maint = prod_client.portal.call(self._set_config, "site.maintenance_mode", "true")
+            try:
+                maint_503 = prod_client.post(
+                    "/api/v1/base/access_token",
+                    json={"username": "prod_lock_user", "password": "ProdLock!123"},
+                )
+                self.assertEqual(maint_503.status_code, 503, maint_503.text)
+                maint_su = prod_client.post(
+                    "/api/v1/base/access_token",
+                    json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                )
+                self.assertEqual(maint_su.status_code, 200, maint_su.text)
+            finally:
+                prod_client.portal.call(self._set_config, "site.maintenance_mode", old_maint)
+
+            # 7) 验证 /user/list 数据权限隔离、post_ids 返回及 /user/reset_password 吊销会话与操作日志
+            post_resp = prod_client.post(
+                "/api/v1/post/create",
+                json={"code": "prod_test_post", "name": "集成测试岗位"},
+                headers=admin_headers,
+            )
+            self.assertEqual(post_resp.status_code, 200, post_resp.text)
+
+            async def _setup_scoped_user_and_post() -> tuple[int, str]:
+                async with database.AsyncSessionLocal() as session:
+                    p = await session.scalar(select(Post).where(Post.code == "prod_test_post"))
+                    assert p is not None
+                    u = await session.scalar(select(User).where(User.id == lock_uid))
+                    assert u is not None
+                    # 授予仅本人数据权限 + /api/v1/user/list 权限
+                    r = Role(name="集成仅本人角色", code="prod_self_role", data_scope=5)
+                    user_list_api = await session.scalar(
+                        select(Api).where(Api.method == "GET", Api.path == "/api/v1/user/list")
+                    )
+                    assert user_list_api is not None
+                    r.apis = [user_list_api]
+                    session.add(r)
+                    await session.flush()
+
+                    loaded_u = await session.scalar(
+                        select(User).options(selectinload(User.roles), selectinload(User.posts)).where(User.id == u.id)
+                    )
+                    assert loaded_u is not None
+                    loaded_u.roles = [r]
+                    loaded_u.posts = [p]
+                    await session.commit()
+                    return int(p.id), loaded_u.username
+
+            pid, _ = prod_client.portal.call(_setup_scoped_user_and_post)
+
+            scoped_login = prod_client.post(
+                "/api/v1/base/access_token",
+                json={"username": "prod_lock_user", "password": "ProdLock!123"},
+            )
+            self.assertEqual(scoped_login.status_code, 200, scoped_login.text)
+            scoped_tok = scoped_login.json()["data"]["access_token"]
+
+            scoped_list = prod_client.get(
+                "/api/v1/user/list",
+                params={"page": 1, "page_size": 50},
+                headers={"token": scoped_tok},
+            )
+            self.assertEqual(scoped_list.status_code, 200, scoped_list.text)
+            self.assertEqual(scoped_list.json()["total"], 1)
+            self.assertEqual(scoped_list.json()["data"][0]["username"], "prod_lock_user")
+            self.assertEqual(scoped_list.json()["data"][0]["post_ids"], [pid])
+
+            # 重置密码后旧会话失效且记录 OperateLog
+            reset_resp = prod_client.post(
+                "/api/v1/user/reset_password",
+                json={"user_id": lock_uid},
+                headers=admin_headers,
+            )
+            self.assertEqual(reset_resp.status_code, 200, reset_resp.text)
+            self.assertEqual(prod_client.get("/api/v1/base/userinfo", headers={"token": scoped_tok}).status_code, 401)
+
+            async def _verify_reset_state() -> None:
+                async with database.AsyncSessionLocal() as session:
+                    active_sess = await session.scalar(
+                        select(UserSession).where(
+                            UserSession.user_id == lock_uid,
+                            UserSession.revoked_at.is_(None),
+                        )
+                    )
+                    self.assertIsNone(active_sess)
+                    op = await session.scalar(
+                        select(OperateLog)
+                        .where(OperateLog.type == "user", OperateLog.biz_id == str(lock_uid))
+                        .order_by(OperateLog.id.desc())
+                        .limit(1)
+                    )
+                    self.assertIsNotNone(op)
+
+            prod_client.portal.call(_verify_reset_state)

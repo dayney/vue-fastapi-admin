@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.v1.monitor import health_router
 from app.core import database
 from app.core.exceptions import SettingNotFound, flush_pending_error_logs
 from app.core.init_app import (
@@ -10,6 +11,7 @@ from app.core.init_app import (
     register_routers,
 )
 from app.core.middlewares import flush_pending_audit_logs
+from app.core.scheduler import start_scheduler, stop_scheduler
 
 try:
     from app.settings.config import settings
@@ -19,11 +21,15 @@ except ImportError:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """管理应用生命周期：启动时保持数据库只读不写入种子数据，关闭时等待异步日志落库并释放连接池。"""
-    yield
-    await flush_pending_audit_logs()
-    await flush_pending_error_logs()
-    await database.engine.dispose()
+    """管理应用生命周期：启动时启动调度器并保持数据库只读不写入种子数据，关闭时停止调度器、等待异步日志落库并释放连接池。"""
+    await start_scheduler()
+    try:
+        yield
+    finally:
+        await stop_scheduler()
+        await flush_pending_audit_logs()
+        await flush_pending_error_logs()
+        await database.engine.dispose()
 
 
 def create_app() -> FastAPI:
@@ -42,6 +48,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     register_exceptions(app)
+    app.include_router(health_router)
     register_routers(app, prefix="/api")
     return app
 

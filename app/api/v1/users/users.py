@@ -5,12 +5,16 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.controllers.session import revoke_user_sessions
 from app.controllers.user import user_controller
 from app.core.ctx import CTX_USER_ID
+from app.core.data_scope import build_data_scope_filter, invalidate_permission_cache
 from app.core.database import get_session
+from app.core.dependency import DependAuth
+from app.core.operate_log import record_operate_log
 from app.models.admin import Dept, User
 from app.models.base import orm_to_dict
-from app.models.enums import CommonStatus
+from app.models.enums import CommonStatus, OperateType
 from app.schemas.base import Fail, Success, SuccessExtra
 from app.schemas.users import ResetPasswordIn, UserCreate, UserUpdate
 
@@ -39,6 +43,7 @@ async def list_user(
     phone: str = Query("", description="手机号"),
     status: Optional[int] = Query(None, description="状态(0正常 1停用)"),
     dept_id: Optional[int] = Query(None, description="部门ID"),
+    current_user: User = DependAuth,
     session: AsyncSession = Depends(get_session),
 ):
     where_clauses = []
@@ -53,15 +58,18 @@ async def list_user(
     if dept_id is not None:
         where_clauses.append(User.dept_id == dept_id)
 
+    scope_clauses = await build_data_scope_filter(session, current_user, dept_col=User.dept_id, user_col=User.id)
+    where_clauses.extend(scope_clauses)
+
     total, user_objs = await user_controller.list(
         session,
         page=page,
         page_size=page_size,
         where_clauses=where_clauses,
         order_by=[User.id],
-        options=[selectinload(User.roles)],
+        options=[selectinload(User.roles), selectinload(User.posts)],
     )
-    data = [orm_to_dict(u, exclude_fields=["password"], m2m_fields=["roles"]) for u in user_objs]
+    data = [orm_to_dict(u, exclude_fields=["password"], m2m_fields=["roles", "posts"]) for u in user_objs]
 
     dept_ids = {item["dept_id"] for item in data if item.get("dept_id")}
     dept_map: dict[int, dict] = {}
@@ -72,6 +80,9 @@ async def list_user(
     for item in data:
         cur_dept_id = item.pop("dept_id", None)
         item["dept"] = dept_map.get(cur_dept_id, {}) if cur_dept_id else {}
+        item["roles"] = [r for r in item["roles"] if r.get("deleted_at") is None]
+        item["posts"] = [p for p in item["posts"] if p.get("deleted_at") is None]
+        item["post_ids"] = [p["id"] for p in item["posts"]]
 
     return SuccessExtra(data=data, total=total, page=page, page_size=page_size)
 
@@ -81,8 +92,16 @@ async def get_user(
     user_id: int = Query(..., description="用户ID"),
     session: AsyncSession = Depends(get_session),
 ):
-    user_obj = await user_controller.get(session, id=user_id)
-    user_dict = orm_to_dict(user_obj, exclude_fields=["password"])
+    user_obj = await user_controller.get(
+        session,
+        id=user_id,
+        options=(selectinload(User.roles), selectinload(User.posts)),
+    )
+    user_dict = orm_to_dict(user_obj, exclude_fields=["password"], m2m_fields=["roles", "posts"])
+    user_dict["roles"] = [r for r in user_dict["roles"] if r.get("deleted_at") is None]
+    user_dict["posts"] = [p for p in user_dict["posts"] if p.get("deleted_at") is None]
+    user_dict["role_ids"] = [r["id"] for r in user_dict["roles"]]
+    user_dict["post_ids"] = [p["id"] for p in user_dict["posts"]]
     return Success(data=user_dict)
 
 
@@ -124,11 +143,13 @@ async def update_user(
     user = await user_controller.update(session, id=user_in.id, obj_in=user_in)
     if will_disable:
         user.token_version = (user.token_version or 1) + 1
+        await revoke_user_sessions(session, user_id=user.id)
     if user_in.role_ids is not None:
         await user_controller.update_roles(session, user, user_in.role_ids)
     if user_in.post_ids is not None:
         await user_controller.update_posts(session, user, user_in.post_ids)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Updated Successfully")
 
 
@@ -146,8 +167,10 @@ async def delete_user(
         if await _count_active_superusers(session) <= 1:
             raise HTTPException(status_code=400, detail="不能删除最后一个处于启用状态的超级管理员")
 
+    await revoke_user_sessions(session, user_id=user_id)
     await user_controller.remove(session, id=user_id)
     await session.commit()
+    invalidate_permission_cache()
     return Success(msg="Deleted Successfully")
 
 
@@ -160,6 +183,15 @@ async def reset_password(
         session,
         user_id=req_in.user_id,
         new_password=req_in.new_password,
+    )
+    await revoke_user_sessions(session, user_id=req_in.user_id)
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.UPDATE,
+        biz_id=req_in.user_id,
+        action=f"重置用户(id={req_in.user_id})密码",
+        user_id=CTX_USER_ID.get() or None,
     )
     await session.commit()
     return Success(msg="密码已重置", data={"new_password": new_password})

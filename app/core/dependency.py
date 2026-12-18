@@ -1,15 +1,15 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 import jwt
 from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.ctx import CTX_USER_ID
+from app.core.data_scope import get_user_effective_apis
 from app.core.database import get_session
-from app.models.admin import Api, Menu, Role, User
+from app.models.admin import User
 from app.models.enums import CommonStatus
 from app.models.security import UserSession
 from app.utils.jwt_utils import decode_token
@@ -19,15 +19,37 @@ class AuthControl:
     """认证控制依赖，负责解析与校验 JWT、token_version 及会话有效性。"""
 
     @classmethod
-    async def verify_session(cls, session: AsyncSession, decode_data: dict) -> None:
-        """预留会话校验钩子：当 Token 携带 session_id 时校验服务端会话未吊销且未过期。"""
+    async def verify_session(
+        cls,
+        session: AsyncSession,
+        decode_data: dict,
+        *,
+        touch: bool = False,
+    ) -> None:
+        """当 Token 携带 session_id 时校验服务端会话未吊销、未过期且未闲置超时，并按需刷新活跃时间。"""
         session_id = decode_data.get("session_id")
         if not session_id:
             return
-        user_session = await session.scalar(select(UserSession).where(UserSession.session_id == session_id))
+        user_session = await session.scalar(select(UserSession).where(UserSession.session_id == str(session_id)))
         now = datetime.now(timezone.utc)
         if user_session is None or user_session.revoked_at is not None or user_session.expires_at <= now:
             raise HTTPException(status_code=401, detail="会话已失效，请重新登录")
+
+        from app.controllers.session import get_security_config
+
+        idle_minutes = int(await get_security_config(session, "security.session_idle_minutes"))
+        if (
+            idle_minutes > 0
+            and user_session.last_active_at is not None
+            and (now - user_session.last_active_at) > timedelta(minutes=idle_minutes)
+        ):
+            user_session.revoked_at = now
+            await session.commit()
+            raise HTTPException(status_code=401, detail="会话已超时，请重新登录")
+
+        if touch:
+            user_session.last_active_at = now
+            await session.commit()
 
     @classmethod
     async def verify_token_user(
@@ -35,6 +57,8 @@ class AuthControl:
         session: AsyncSession,
         token: str,
         expected_type: Literal["access", "refresh"],
+        *,
+        touch: bool = False,
     ) -> User:
         """校验指定类型的 JWT 并返回有效且处于启用状态的用户。"""
         try:
@@ -50,7 +74,7 @@ class AuthControl:
             if token_version is not None and int(token_version) != int(user.token_version):
                 raise HTTPException(status_code=401, detail="登录凭证已失效，请重新登录")
 
-            await cls.verify_session(session, decode_data)
+            await cls.verify_session(session, decode_data, touch=touch)
             return user
         except HTTPException:
             raise
@@ -68,13 +92,13 @@ class AuthControl:
         session: AsyncSession = Depends(get_session),
     ) -> User:
         """校验请求头中的访问令牌，并写入请求上下文用户 ID。"""
-        user = await cls.verify_token_user(session, token, expected_type="access")
+        user = await cls.verify_token_user(session, token, expected_type="access", touch=True)
         CTX_USER_ID.set(int(user.id))
         return user
 
 
 class PermissionControl:
-    """基于角色的后端接口权限校验依赖（支持免权限接口、role_api 及 menu_api）。"""
+    """基于角色的后端接口权限校验依赖（支持免权限接口、role_api 及 menu_api，带进程内权限缓存）。"""
 
     @classmethod
     async def has_permission(
@@ -89,42 +113,14 @@ class PermissionControl:
 
         method = request.method
         path = request.url.path
+        route = request.scope.get("route")
+        route_path = getattr(route, "path_format", None)
 
-        # 若接口标记为 is_public=True（仅需登录免角色授权），直接放行
-        public_api_id = await session.scalar(
-            select(Api.id).where(Api.method == method, Api.path == path, Api.is_public.is_(True)).limit(1)
-        )
-        if public_api_id is not None:
+        effective_apis = await get_user_effective_apis(session, current_user.id)
+        if (method, path) in effective_apis or (route_path and (method, route_path) in effective_apis):
             return
 
-        stmt = (
-            select(User)
-            .options(
-                selectinload(User.roles).selectinload(Role.apis),
-                selectinload(User.roles).selectinload(Role.menus).selectinload(Menu.apis),
-            )
-            .where(User.id == current_user.id, User.deleted_at.is_(None))
-        )
-        user = await session.scalar(stmt)
-        active_roles = (
-            [role for role in user.roles if role.deleted_at is None and role.status == CommonStatus.NORMAL.value]
-            if user
-            else []
-        )
-        if not active_roles:
-            raise HTTPException(status_code=403, detail="The user is not bound to a role")
-
-        permission_apis: set[tuple[str, str]] = set()
-        for role in active_roles:
-            for api in role.apis:
-                permission_apis.add((api.method, api.path))
-            for menu in role.menus:
-                if menu.status == CommonStatus.NORMAL.value:
-                    for api in menu.apis:
-                        permission_apis.add((api.method, api.path))
-
-        if (method, path) not in permission_apis:
-            raise HTTPException(status_code=403, detail=f"Permission denied method:{method} path:{path}")
+        raise HTTPException(status_code=403, detail=f"Permission denied method:{method} path:{path}")
 
 
 DependAuth = Depends(AuthControl.is_authed)

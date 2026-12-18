@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 from app import app
 from app.core import database
 from app.core.cache import LocalCache
+from app.core.data_scope import invalidate_permission_cache
 from app.core.exceptions import flush_pending_error_logs
 from app.core.middlewares import flush_pending_audit_logs
 from app.models.admin import Api, AuditLog, Dept, DeptClosure, Menu, Role, User
@@ -1109,6 +1110,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                 return dept_list_api.id, role_btn_loaded.id
 
         dept_api_id, role_btn_id = self.client.portal.call(bind_menu_api_and_public)
+        invalidate_permission_cache()
         try:
             # 绑定 menu_api 后允许访问 /api/v1/role/list，且 is_public=True 允许访问 /api/v1/dept/list
             self.assertEqual(self.client.get("/api/v1/role/list", headers=user_headers).status_code, 200)
@@ -1128,6 +1130,7 @@ class TestRbacControlsAndRegression(unittest.TestCase):
                     await session.commit()
 
             self.client.portal.call(cleanup_api_flags)
+            invalidate_permission_cache()
 
         # 3) 未捕获异常写入 ErrorLog 并返回 500 + trace_id
         from starlette.requests import Request

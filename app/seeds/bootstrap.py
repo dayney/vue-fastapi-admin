@@ -1,7 +1,7 @@
 import asyncio
 from typing import Optional
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers.api import api_controller
@@ -60,12 +60,25 @@ async def seed_initial_superuser(session: AsyncSession, admin_password: Optional
 
 
 async def seed_initial_apis(session: AsyncSession) -> bool:
-    """若系统尚无 API 记录，则扫描路由初始化接口权限表。"""
+    """若系统尚无 API 记录，则扫描路由初始化接口权限表，并标记通用登录后公开接口为 is_public=True。"""
     existing_api_id = await session.scalar(select(Api.id).limit(1))
     if existing_api_id is not None:
         return False
 
     await api_controller.refresh_api(session)
+    await session.execute(
+        update(Api)
+        .where(
+            tuple_(Api.method, Api.path).in_(
+                [
+                    ("GET", "/api/v1/post/all"),
+                    ("GET", "/api/v1/monitor/dashboard"),
+                ]
+            )
+        )
+        .values(is_public=True)
+    )
+    await session.flush()
     return True
 
 
@@ -78,9 +91,9 @@ async def seed_initial_roles(session: AsyncSession) -> bool:
     all_apis = list((await session.scalars(select(Api))).all())
     all_menus = list((await session.scalars(select(Menu))).all())
 
-    # 普通用户仅授予目录与页面级菜单及只读/基础模块 API，严禁默认绑定任何 button 或 tab
+    # 普通用户仅授予目录与页面级菜单及基础/公开模块 API，严禁默认绑定任何 button/tab 或管理端审计/运维接口
     page_menus = [menu for menu in all_menus if menu.menu_type in (MenuType.CATALOG.value, MenuType.MENU.value)]
-    basic_apis = [api for api in all_apis if api.method == "GET" or api.tags == "基础模块"]
+    basic_apis = [api for api in all_apis if api.tags == "基础模块" or api.is_public]
 
     admin_role = Role(
         name="管理员",

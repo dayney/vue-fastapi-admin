@@ -1,42 +1,182 @@
+import secrets
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.controllers.session import (
+    check_login_lock,
+    check_maintenance_mode,
+    clear_login_failures,
+    create_user_session,
+    get_security_config,
+    record_login_failure,
+    record_login_log,
+    revoke_user_sessions,
+    validate_password_policy,
+)
 from app.controllers.user import user_controller
+from app.core.captcha import verify_captcha
 from app.core.ctx import CTX_CLIENT_IP, CTX_USER_ID
 from app.core.database import get_session
 from app.core.dependency import AuthControl, DependAuth
 from app.core.exceptions import NotFoundError
+from app.core.rate_limit import rate_limit
 from app.models.admin import Api, Menu, Role, User
 from app.models.base import orm_to_dict
-from app.models.enums import CommonStatus, MenuType
+from app.models.enums import CommonStatus, LoginResult, LoginType, MenuType
 from app.schemas.base import Fail, Success
 from app.schemas.login import AccessTokenOut, CredentialsSchema, JWTOut, RefreshTokenSchema
 from app.schemas.users import UpdatePassword
-from app.utils.jwt_utils import issue_user_token
-from app.utils.password import get_password_hash, verify_password
+from app.utils.jwt_utils import decode_token, issue_user_token
+from app.utils.password import verify_password
 
 router = APIRouter()
 
 
-@router.post("/access_token", summary="获取token")
+class LoginCredentialsSchema(CredentialsSchema):
+    """登录入参模型（扩展可选图形验证码字段）。"""
+
+    captcha_id: Optional[str] = None
+    captcha_code: Optional[str] = None
+
+
+class LoginJWTOut(JWTOut):
+    """登录成功返回模型（含首次登录强制改密标记）。"""
+
+    must_change_password: bool = False
+
+
+@router.post(
+    "/access_token",
+    summary="获取token",
+    dependencies=[rate_limit("login", limit=60, window_seconds=60)],
+)
 async def login_access_token(
-    credentials: CredentialsSchema,
+    credentials: LoginCredentialsSchema,
     session: AsyncSession = Depends(get_session),
 ):
-    """校验用户名密码并签发 access_token 与 refresh_token。"""
-    user: User = await user_controller.authenticate(session, credentials)
+    """校验验证码、登录锁、用户名密码与维护模式，签发带 session_id 的双令牌并写入登录日志。"""
+    captcha_enabled = bool(await get_security_config(session, "security.captcha_enabled"))
+    if captcha_enabled:
+        try:
+            await verify_captcha(session, credentials.captcha_id or "", credentials.captcha_code or "")
+        except HTTPException as exc:
+            await record_login_log(
+                session,
+                log_type=LoginType.LOGIN,
+                username=credentials.username,
+                result=LoginResult.CAPTCHA_ERROR,
+                fail_reason=str(exc.detail),
+            )
+            await session.commit()
+            raise
+
+    try:
+        await check_login_lock(session, credentials.username)
+    except HTTPException as exc:
+        await record_login_log(
+            session,
+            log_type=LoginType.LOGIN,
+            username=credentials.username,
+            result=LoginResult.USER_LOCKED,
+            fail_reason=str(exc.detail),
+        )
+        await session.commit()
+        raise
+
+    user = await user_controller.get_by_username(session, credentials.username)
+    if not user:
+        await record_login_failure(session, credentials.username)
+        await record_login_log(
+            session,
+            log_type=LoginType.LOGIN,
+            username=credentials.username,
+            result=LoginResult.BAD_CREDENTIALS,
+            fail_reason="无效的用户名",
+        )
+        await session.commit()
+        raise HTTPException(status_code=400, detail="无效的用户名")
+
+    if not user.password or not verify_password(credentials.password, user.password):
+        await record_login_failure(session, credentials.username)
+        await record_login_log(
+            session,
+            log_type=LoginType.LOGIN,
+            user_id=user.id,
+            username=user.username,
+            result=LoginResult.BAD_CREDENTIALS,
+            fail_reason="密码错误!",
+        )
+        await session.commit()
+        raise HTTPException(status_code=400, detail="密码错误!")
+
+    if user.status != CommonStatus.NORMAL.value:
+        await record_login_log(
+            session,
+            log_type=LoginType.LOGIN,
+            user_id=user.id,
+            username=user.username,
+            result=LoginResult.USER_DISABLED,
+            fail_reason="用户已被禁用",
+        )
+        await session.commit()
+        raise HTTPException(status_code=400, detail="用户已被禁用")
+
+    if user.expire_at is not None and user.expire_at <= datetime.now(timezone.utc):
+        await record_login_log(
+            session,
+            log_type=LoginType.LOGIN,
+            user_id=user.id,
+            username=user.username,
+            result=LoginResult.USER_EXPIRED,
+            fail_reason="账号已过期",
+        )
+        await session.commit()
+        raise HTTPException(status_code=400, detail="账号已过期")
+
+    try:
+        await check_maintenance_mode(session, user)
+    except HTTPException as exc:
+        await record_login_log(
+            session,
+            log_type=LoginType.LOGIN,
+            user_id=user.id,
+            username=user.username,
+            result=LoginResult.MAINTENANCE,
+            fail_reason=str(exc.detail),
+        )
+        await session.commit()
+        raise
+
+    session_id = secrets.token_hex(16)
+    access_token = issue_user_token(user=user, token_type="access", session_id=session_id)
+    refresh_token = issue_user_token(user=user, token_type="refresh", session_id=session_id)
+    await create_user_session(
+        session,
+        user=user,
+        session_id=session_id,
+        refresh_token=refresh_token,
+    )
+    await clear_login_failures(session, user.username)
     await user_controller.update_last_login(session, user.id, client_ip=CTX_CLIENT_IP.get())
+    await record_login_log(
+        session,
+        log_type=LoginType.LOGIN,
+        user_id=user.id,
+        username=user.username,
+        result=LoginResult.SUCCESS,
+    )
     await session.commit()
 
-    data = JWTOut(
-        access_token=issue_user_token(user=user, token_type="access"),
-        refresh_token=issue_user_token(user=user, token_type="refresh"),
+    data = LoginJWTOut(
+        access_token=access_token,
+        refresh_token=refresh_token,
         username=user.username,
+        must_change_password=bool(user.must_change_password),
     )
     return Success(data=data.model_dump())
 
@@ -46,10 +186,12 @@ async def refresh_access_token(
     req_in: RefreshTokenSchema,
     session: AsyncSession = Depends(get_session),
 ):
-    """校验合法且未过期的 refresh_token，为有效用户重新签发 access_token。"""
-    user = await AuthControl.verify_token_user(session, req_in.refresh_token, expected_type="refresh")
+    """校验合法且未过期、未吊销的 refresh_token 及对应服务端会话，重新签发 access_token。"""
+    user = await AuthControl.verify_token_user(session, req_in.refresh_token, expected_type="refresh", touch=True)
+    decode_data = decode_token(req_in.refresh_token, expected_type="refresh")
+    session_id = decode_data.get("session_id")
     data = AccessTokenOut(
-        access_token=issue_user_token(user=user, token_type="access"),
+        access_token=issue_user_token(user=user, token_type="access", session_id=session_id),
     )
     return Success(data=data.model_dump())
 
@@ -57,9 +199,11 @@ async def refresh_access_token(
 @router.get("/userinfo", summary="查看用户信息", dependencies=[DependAuth])
 async def get_userinfo(session: AsyncSession = Depends(get_session)):
     user_id = CTX_USER_ID.get()
-    user_obj = await user_controller.get(session, id=user_id)
+    user_obj = await user_controller.get(session, id=user_id, options=(selectinload(User.roles),))
     data = orm_to_dict(user_obj, exclude_fields=["password"])
-    data["avatar"] = f"/api/v1/file/download/{user_obj.avatar_file_id}" if user_obj.avatar_file_id else ""
+    data["roles"] = [orm_to_dict(role) for role in user_obj.roles if role.deleted_at is None]
+    data["avatar"] = f"/api/v1/file/public/{user_obj.avatar_file_id}" if user_obj.avatar_file_id else ""
+    data["preferences"] = user_obj.preferences or {}
     return Success(data=data)
 
 
@@ -186,9 +330,10 @@ async def update_user_password(
     user = await user_controller.get(session, user_id)
     if not user.password or not verify_password(req_in.old_password, user.password):
         return Fail(msg="旧密码验证错误！")
-    user.password = get_password_hash(req_in.new_password)
+    user.password = await validate_password_policy(session, user, req_in.new_password, record_history=True)
     user.must_change_password = False
     user.password_updated_at = datetime.now(timezone.utc)
     user.token_version = (user.token_version or 1) + 1
+    await revoke_user_sessions(session, user_id=user.id)
     await session.commit()
     return Success(msg="修改成功")

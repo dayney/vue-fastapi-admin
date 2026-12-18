@@ -1,6 +1,7 @@
 import asyncio
 import traceback
 import uuid
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI
@@ -52,7 +53,14 @@ def _mask_params(value: Any) -> Any:
     return value
 
 
-def _build_error_response(req: Request, *, code: int, msg: Any, status_code: int) -> JSONResponse:
+def _build_error_response(
+    req: Request,
+    *,
+    code: int,
+    msg: Any,
+    status_code: int,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
     trace_id = _resolve_trace_id(req)
     content = {
         "code": code,
@@ -60,7 +68,9 @@ def _build_error_response(req: Request, *, code: int, msg: Any, status_code: int
         "data": None,
         "trace_id": trace_id,
     }
-    return JSONResponse(content=content, status_code=status_code, headers={"X-Request-ID": trace_id})
+    resp_headers = dict(headers or {})
+    resp_headers["X-Request-ID"] = trace_id
+    return JSONResponse(content=content, status_code=status_code, headers=resp_headers)
 
 
 async def _persist_error_log(payload: dict[str, Any]) -> None:
@@ -89,8 +99,14 @@ async def IntegrityHandle(req: Request, exc: IntegrityError) -> JSONResponse:
 
 
 async def HttpExcHandle(req: Request, exc: HTTPException) -> JSONResponse:
-    """处理 FastAPI HTTPException。"""
-    return _build_error_response(req, code=exc.status_code, msg=exc.detail, status_code=exc.status_code)
+    """处理 FastAPI HTTPException，透传自定义响应头（如 Retry-After）。"""
+    return _build_error_response(
+        req,
+        code=exc.status_code,
+        msg=exc.detail,
+        status_code=exc.status_code,
+        headers=exc.headers,
+    )
 
 
 async def RequestValidationHandle(req: Request, exc: RequestValidationError) -> JSONResponse:
