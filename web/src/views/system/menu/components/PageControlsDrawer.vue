@@ -2,7 +2,7 @@
   <el-drawer
     v-model="visible"
     :title="t('views.menuControls.drawerTitle', { name: pageMenu?.name ?? '' })"
-    size="760px"
+    size="800px"
     destroy-on-close
   >
     <div v-loading="loading" class="space-y-6">
@@ -46,13 +46,13 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="perms" :label="t('views.menuControls.perms')" min-width="180" show-overflow-tooltip>
+          <el-table-column prop="perms" :label="t('views.menuControls.perms')" min-width="175" show-overflow-tooltip>
             <template #default="{ row }">
               <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.perms }}</code>
             </template>
           </el-table-column>
-          <el-table-column prop="sort" :label="t('views.menuControls.sort')" width="70" align="center" />
-          <el-table-column :label="t('views.menuControls.status')" width="85" align="center">
+          <el-table-column prop="sort" :label="t('views.menuControls.sort')" width="65" align="center" />
+          <el-table-column :label="t('views.menuControls.status')" width="80" align="center">
             <template #default="{ row }">
               <el-switch
                 :model-value="row.status"
@@ -64,8 +64,16 @@
               />
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.actions')" width="130" align="center">
+          <el-table-column :label="t('common.actions')" width="195" align="center">
             <template #default="{ row }">
+              <el-button
+                v-if="hasPerm('system:menu:update')"
+                type="success"
+                link
+                @click="openBindApiDialog(row as MenuItem)"
+              >
+                {{ t('views.menuControls.bindApis') }}
+              </el-button>
               <el-button
                 v-if="hasPerm('system:menu:update')"
                 type="primary"
@@ -135,25 +143,127 @@
         </el-form-item>
       </el-form>
     </CrudDialog>
+
+    <!-- 控件绑定后端 API 弹窗 -->
+    <CrudDialog
+      v-model:visible="bindApiDialogVisible"
+      :title="t('views.menuControls.bindApisDialogTitle', { name: bindingControl?.name ?? '' })"
+      :loading="bindApiSaving"
+      width="760px"
+      @save="handleSaveBindApis"
+    >
+      <div v-loading="bindApiLoading" class="space-y-4">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          :title="t('views.menuControls.bindApisTip')"
+        />
+
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <el-input
+            v-model="apiSearchKeyword"
+            clearable
+            class="max-w-sm"
+            :placeholder="t('views.menuControls.searchApiPlaceholder')"
+          >
+            <template #prefix>
+              <AppIcon icon="mdi:magnify" size="sm" class="text-fg-muted" />
+            </template>
+          </el-input>
+
+          <div class="flex items-center gap-2">
+            <el-tag type="primary" size="small">
+              {{ t('views.menuControls.selectedApiCount', { count: selectedApiIds.length }) }}
+            </el-tag>
+            <el-button
+              v-if="selectedApiIds.length > 0"
+              type="info"
+              link
+              @click="clearSelectedApis"
+            >
+              {{ t('views.menuControls.clearSelectedApis') }}
+            </el-button>
+          </div>
+        </div>
+
+        <div class="max-h-96 overflow-y-auto rounded-xl border border-default bg-canvas p-3">
+          <el-empty
+            v-if="!bindApiLoading && apiTreeOptions.length === 0"
+            :description="t('views.menuControls.emptyApis')"
+            :image-size="48"
+          />
+          <el-tree
+            v-else
+            ref="apiTreeRef"
+            :data="apiTreeOptions"
+            node-key="nodeKey"
+            :props="{ label: 'label', children: 'children' }"
+            :filter-node-method="filterApiNode"
+            show-checkbox
+            default-expand-all
+            @check="handleApiTreeCheck"
+          >
+            <template #default="{ data }">
+              <div class="flex flex-wrap items-center gap-2 py-0.5 text-body">
+                <template v-if="data.apiId !== undefined">
+                  <el-tag :type="METHOD_TAG_MAP[data.method as HttpMethod] ?? 'info'" size="small" effect="light">
+                    {{ data.method }}
+                  </el-tag>
+                  <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">
+                    {{ data.path }}
+                  </code>
+                  <span class="text-fg-secondary">{{ data.label }}</span>
+                </template>
+                <template v-else>
+                  <span class="font-semibold text-fg">{{ data.label }}</span>
+                  <el-tag size="small" type="info">{{ data.children?.length ?? 0 }}</el-tag>
+                </template>
+              </div>
+            </template>
+          </el-tree>
+        </div>
+      </div>
+    </CrudDialog>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
-import { ElLoading, type FormInstance, type FormRules } from 'element-plus'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { ElLoading, type ElTree, type FormInstance, type FormRules } from 'element-plus'
+import type { TreeNodeData } from 'element-plus/es/components/tree/src/tree.type'
 import { useI18n } from 'vue-i18n'
-import { menuApi } from '@/api'
+import { apiManageApi } from '@/api'
+import { menuApi } from '@/api/menu'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import { usePermission } from '@/composables/usePermission'
-import type { MenuControlsData, MenuItem } from '@/types/system'
+import type { ApiItem, HttpMethod, MenuControlsData, MenuItem } from '@/types/system'
 import { feedback } from '@/utils/feedback'
 
 const vLoading = ElLoading.directive
 
 type ControlType = 'button' | 'tab'
 
+interface ControlApiTreeNode {
+  nodeKey: string
+  label: string
+  tags?: string
+  path?: string
+  method?: HttpMethod
+  apiId?: number
+  children?: ControlApiTreeNode[]
+}
+
 const PERMS_RE = /^[a-z][a-z0-9_]*(:[a-z0-9_-]+)+$/
+
+const METHOD_TAG_MAP: Record<HttpMethod, 'primary' | 'success' | 'warning' | 'danger'> = {
+  GET: 'primary',
+  POST: 'success',
+  PUT: 'warning',
+  PATCH: 'warning',
+  DELETE: 'danger',
+}
 
 const CONTROL_SECTIONS: ReadonlyArray<{
   type: ControlType
@@ -212,6 +322,41 @@ const controlForm = reactive<{
   status: 0,
 })
 
+const bindApiDialogVisible = ref(false)
+const bindApiLoading = ref(false)
+const bindApiSaving = ref(false)
+const bindingControl = ref<MenuItem | null>(null)
+const apiSearchKeyword = ref('')
+const allApis = ref<ApiItem[]>([])
+const selectedApiIds = ref<number[]>([])
+const apiTreeRef = ref<InstanceType<typeof ElTree> | null>(null)
+
+const apiTreeOptions = computed<ControlApiTreeNode[]>(() => {
+  const groups = new Map<string, ControlApiTreeNode>()
+  for (const api of allApis.value) {
+    const tag = api.tags || 'Default'
+    let group = groups.get(tag)
+    if (!group) {
+      group = {
+        nodeKey: `group-${tag}`,
+        label: tag,
+        tags: tag,
+        children: [],
+      }
+      groups.set(tag, group)
+    }
+    group.children!.push({
+      nodeKey: `api-${api.id}`,
+      label: api.summary || api.path,
+      tags: tag,
+      path: api.path,
+      method: api.method,
+      apiId: api.id,
+    })
+  }
+  return Array.from(groups.values())
+})
+
 const currentAddTitleKey = computed(() =>
   controlForm.menu_type === 'tab' ? 'views.menuControls.addTab' : 'views.menuControls.addButton',
 )
@@ -256,6 +401,78 @@ watch(
     }
   },
 )
+
+watch(apiSearchKeyword, (val) => {
+  apiTreeRef.value?.filter(val)
+})
+
+function filterApiNode(value: string, data: TreeNodeData): boolean {
+  if (!value.trim()) return true
+  const node = data as ControlApiTreeNode
+  const q = value.trim().toLowerCase()
+  return (
+    node.label.toLowerCase().includes(q) ||
+    (node.path?.toLowerCase().includes(q) ?? false) ||
+    (node.tags?.toLowerCase().includes(q) ?? false) ||
+    (node.method?.toLowerCase().includes(q) ?? false)
+  )
+}
+
+function handleApiTreeCheck(): void {
+  if (!apiTreeRef.value) return
+  const checkedNodes = apiTreeRef.value.getCheckedNodes(true) as ControlApiTreeNode[]
+  selectedApiIds.value = checkedNodes
+    .map((node) => node.apiId)
+    .filter((id): id is number => typeof id === 'number')
+}
+
+function clearSelectedApis(): void {
+  selectedApiIds.value = []
+  apiTreeRef.value?.setCheckedKeys([], false)
+}
+
+async function openBindApiDialog(row: MenuItem): Promise<void> {
+  bindingControl.value = row
+  apiSearchKeyword.value = ''
+  selectedApiIds.value = []
+  bindApiDialogVisible.value = true
+  bindApiLoading.value = true
+  try {
+    const [apisRes, boundRes] = await Promise.all([
+      allApis.value.length > 0
+        ? Promise.resolve(null)
+        : apiManageApi.getList({ page: 1, page_size: 1000 }),
+      menuApi.getApis({ menu_id: row.id }),
+    ])
+    if (apisRes) {
+      allApis.value = apisRes.data
+    }
+    selectedApiIds.value = [...boundRes.data.api_ids]
+    await nextTick()
+    apiTreeRef.value?.setCheckedKeys(
+      selectedApiIds.value.map((id) => `api-${id}`),
+      false,
+    )
+  } finally {
+    bindApiLoading.value = false
+  }
+}
+
+async function handleSaveBindApis(): Promise<void> {
+  const control = bindingControl.value
+  if (!control) return
+  bindApiSaving.value = true
+  try {
+    const res = await menuApi.bindApis({
+      menu_id: control.id,
+      api_ids: selectedApiIds.value,
+    })
+    feedback.message.success(res.msg || t('views.menuControls.bindApisSuccess'))
+    bindApiDialogVisible.value = false
+  } finally {
+    bindApiSaving.value = false
+  }
+}
 
 function openAddControl(type: ControlType): void {
   if (!props.pageMenu) return

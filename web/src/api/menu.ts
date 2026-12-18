@@ -1,12 +1,29 @@
 import { http } from './request'
 import type { ApiResponse, PaginatedResponse } from '@/types/api'
 import type {
+  ApiItem,
   MenuControlsData,
   MenuCreatePayload,
   MenuItem,
   MenuQuery,
   MenuUpdatePayload,
 } from '@/types/system'
+
+export interface MenuBoundApisData {
+  menu_id: number
+  api_ids: number[]
+  apis: ApiItem[]
+}
+
+export interface MenuBindApisPayload {
+  menu_id: number
+  api_ids: number[]
+}
+
+export interface MenuBindApisResult {
+  menu_id: number
+  api_ids: number[]
+}
 
 export const menuApi = {
   getList(params: MenuQuery = {}) {
@@ -23,5 +40,11 @@ export const menuApi = {
   },
   delete(params: { id: number }) {
     return http.delete<ApiResponse<null>>('/menu/delete', { params })
+  },
+  getApis(params: { menu_id: number }) {
+    return http.get<ApiResponse<MenuBoundApisData>>('/menu/apis', { params })
+  },
+  bindApis(data: MenuBindApisPayload) {
+    return http.post<ApiResponse<MenuBindApisResult>>('/menu/bind_apis', data)
   },
 }

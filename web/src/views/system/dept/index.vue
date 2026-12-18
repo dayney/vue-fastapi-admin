@@ -28,6 +28,11 @@
       </template>
 
       <el-table-column prop="name" :label="t('views.dept.deptName')" min-width="200" />
+      <el-table-column :label="t('views.dept.leader')" min-width="140" show-overflow-tooltip>
+        <template #default="{ row }">
+          {{ formatLeaderLabel(row.leader_user_id) }}
+        </template>
+      </el-table-column>
       <el-table-column prop="phone" :label="t('views.dept.phone')" min-width="130" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.phone || '-' }}
@@ -51,7 +56,7 @@
             v-if="hasPerm('system:dept:update')"
             type="primary"
             link
-            @click="handleEdit(row)"
+            @click="handleOpenEdit(row as DeptItem)"
           >
             {{ t('common.edit') }}
           </el-button>
@@ -93,6 +98,22 @@
         <el-form-item :label="t('views.dept.deptName')" prop="name">
           <el-input v-model="modalForm.name" clearable :placeholder="t('views.dept.deptNamePlaceholder')" />
         </el-form-item>
+        <el-form-item :label="t('views.dept.leader')" prop="leader_user_id">
+          <el-select
+            v-model="modalForm.leader_user_id"
+            clearable
+            filterable
+            :placeholder="t('views.dept.leaderPlaceholder')"
+            class="w-full"
+          >
+            <el-option
+              v-for="user in userOptions"
+              :key="user.id"
+              :label="formatUserOptionLabel(user)"
+              :value="user.id"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="t('views.dept.phone')" prop="phone">
           <el-input v-model="modalForm.phone" clearable :placeholder="t('views.dept.phonePlaceholder')" />
         </el-form-item>
@@ -116,7 +137,13 @@
             />
           </el-form-item>
           <el-form-item :label="t('views.dept.status')" prop="status">
-            <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
+            <DictSelect
+              v-model="modalForm.status"
+              dict-type="common_status"
+              value-type="number"
+              :clearable="false"
+              :placeholder="t('views.dept.statusPlaceholder')"
+            />
           </el-form-item>
         </div>
       </el-form>
@@ -128,10 +155,11 @@
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { deptApi } from '@/api'
+import { deptApi } from '@/api/dept'
+import { userApi, type UserWithPostsItem } from '@/api/user'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
-import DictRadio from '@/components/dict/DictRadio.vue'
+import DictSelect from '@/components/dict/DictSelect.vue'
 import DictTag from '@/components/dict/DictTag.vue'
 import AppTreeSelect from '@/components/form/AppTreeSelect.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
@@ -160,6 +188,7 @@ interface DeptFormModel {
   desc: string
   sort: number
   parent_id: number
+  leader_user_id: number | undefined
   phone: string
   email: string
   status: number
@@ -173,6 +202,7 @@ const userStore = useUserStore()
 const tableRef = ref<CrudTableExpose<DeptItem> | null>(null)
 const queryItems = ref<DeptQuery>({})
 const deptTree = ref<DeptItem[]>([])
+const userOptions = ref<UserWithPostsItem[]>([])
 
 const {
   modalVisible,
@@ -192,6 +222,7 @@ const {
     desc: '',
     sort: 0,
     parent_id: 0,
+    leader_user_id: undefined,
     phone: '',
     email: '',
     status: 0,
@@ -202,6 +233,7 @@ const {
       desc: form.desc,
       sort: form.sort,
       parent_id: form.parent_id,
+      leader_user_id: form.leader_user_id ?? null,
       phone: form.phone.trim() || null,
       email: form.email.trim() || null,
       status: form.status,
@@ -213,6 +245,7 @@ const {
       desc: form.desc,
       sort: form.sort,
       parent_id: form.parent_id,
+      leader_user_id: form.leader_user_id ?? null,
       phone: form.phone.trim() || null,
       email: form.email.trim() || null,
       status: form.status,
@@ -220,6 +253,38 @@ const {
   doDelete: deptApi.delete,
   refresh: () => tableRef.value?.handleSearch(),
 })
+
+function formatUserOptionLabel(user: UserWithPostsItem): string {
+  const displayName = user.nickname || user.alias
+  return displayName ? `${displayName} (${user.username})` : user.username
+}
+
+const userLabelMap = computed(() => {
+  const map = new Map<number, string>()
+  for (const user of userOptions.value) {
+    map.set(user.id, formatUserOptionLabel(user))
+  }
+  return map
+})
+
+function formatLeaderLabel(leaderUserId: number | null | undefined): string {
+  if (!leaderUserId) return '-'
+  return userLabelMap.value.get(leaderUserId) ?? t('views.dept.leaderIdFallback', { id: leaderUserId })
+}
+
+function handleOpenEdit(row: DeptItem): void {
+  handleEdit({
+    id: row.id,
+    name: row.name,
+    desc: row.desc ?? '',
+    sort: row.sort ?? 0,
+    parent_id: row.parent_id,
+    leader_user_id: row.leader_user_id ?? undefined,
+    phone: row.phone ?? '',
+    email: row.email ?? '',
+    status: row.status ?? 0,
+  })
+}
 
 function markSubtreeDisabled(nodes: DeptItem[], targetId: number, parentDisabled = false): DeptTreeOption[] {
   return nodes.map((node) => {
@@ -268,6 +333,11 @@ async function loadDeptTree(): Promise<void> {
   deptTree.value = res.data
 }
 
+async function loadUserOptions(): Promise<void> {
+  const res = await userApi.getList({ page: 1, page_size: 500 })
+  userOptions.value = res.data
+}
+
 async function handleDelete(params: { dept_id: number }): Promise<void> {
   await rawHandleDelete(params)
   await loadDeptTree()
@@ -276,5 +346,6 @@ async function handleDelete(params: { dept_id: number }): Promise<void> {
 onMounted(() => {
   void tableRef.value?.handleSearch()
   void loadDeptTree()
+  void loadUserOptions()
 })
 </script>
