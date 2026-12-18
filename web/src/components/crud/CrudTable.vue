@@ -7,6 +7,41 @@
     </QueryBar>
 
     <div class="rounded-xl border border-default bg-surface p-4 shadow-card">
+      <div v-if="configurableColumns.length > 0" class="mb-3 flex items-center justify-end">
+        <el-popover placement="bottom-end" :width="220" trigger="click">
+          <template #reference>
+            <el-button size="small" plain>
+              <AppIcon icon="mdi:view-column-outline" size="sm" class="mr-1" />
+              {{ t('components.crudTable.columnSettings') }}
+            </el-button>
+          </template>
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between border-b border-border-subtle pb-2">
+              <span class="text-caption font-semibold text-fg">
+                {{ t('components.crudTable.columnSettingsTitle') }}
+              </span>
+              <el-button type="primary" link size="small" @click="resetColumnVisibility">
+                {{ t('components.crudTable.resetColumns') }}
+              </el-button>
+            </div>
+            <el-checkbox-group
+              :model-value="checkedColumnKeys"
+              class="flex flex-col gap-1.5"
+              @update:model-value="handleCheckedColumnsChange"
+            >
+              <el-checkbox
+                v-for="col in configurableColumns"
+                :key="col.key"
+                :value="col.key"
+                :disabled="checkedColumnKeys.length <= 1 && isColVisible(col.key)"
+              >
+                {{ col.label }}
+              </el-checkbox>
+            </el-checkbox-group>
+          </div>
+        </el-popover>
+      </div>
+
       <el-table
         v-loading="loading"
         :data="tableData"
@@ -18,7 +53,7 @@
         class="w-full"
         @selection-change="handleSelectionChange"
       >
-        <slot />
+        <slot :is-col-visible="isColVisible" />
       </el-table>
 
       <div v-if="isPagination" class="mt-4 flex justify-end">
@@ -38,9 +73,12 @@
 </template>
 
 <script setup lang="ts" generic="TRow extends object, TQuery extends object">
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ElLoading } from 'element-plus'
+import { useI18n } from 'vue-i18n'
+import AppIcon from '@/components/icon/AppIcon.vue'
 import type { ApiResponse, PaginatedResponse } from '@/types/api'
+import { lStorage } from '@/utils/storage'
 import QueryBar from './QueryBar.vue'
 
 const vLoading = ElLoading.directive
@@ -54,6 +92,8 @@ const props = withDefaults(
     treeProps?: { children?: string; hasChildren?: string }
     border?: boolean
     extraParams?: Record<string, unknown>
+    columnStorageKey?: string
+    configurableColumns?: Array<{ key: string; label: string; defaultVisible?: boolean }>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     getData: (params: any) => Promise<PaginatedResponse<TRow> | ApiResponse<TRow[]>>
   }>(),
@@ -65,6 +105,8 @@ const props = withDefaults(
     treeProps: () => ({ children: 'children', hasChildren: 'hasChildren' }),
     border: false,
     extraParams: () => ({}),
+    columnStorageKey: '',
+    configurableColumns: () => [],
   },
 )
 
@@ -78,12 +120,84 @@ const emit = defineEmits<{
   dataChange: [rows: TRow[]]
 }>()
 
+const { t } = useI18n()
+
 const initQuerySnapshot: TQuery = { ...queryItems.value }
 const loading = ref(false)
 const tableData = ref<TRow[]>([])
 const page = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
+const visibilityMap = ref<Record<string, boolean>>({})
+
+const resolvedColumnStorageKey = computed(() =>
+  props.columnStorageKey ? `crud_table_cols_${props.columnStorageKey}` : '',
+)
+
+function getDefaultVisibilityMap(): Record<string, boolean> {
+  const map: Record<string, boolean> = {}
+  for (const col of props.configurableColumns) {
+    map[col.key] = col.defaultVisible !== false
+  }
+  return map
+}
+
+function loadColumnVisibility(): Record<string, boolean> {
+  const defaults = getDefaultVisibilityMap()
+  if (!resolvedColumnStorageKey.value) return defaults
+  const saved = lStorage.get<Record<string, boolean>>(resolvedColumnStorageKey.value)
+  if (!saved || typeof saved !== 'object') return defaults
+  const merged: Record<string, boolean> = { ...defaults }
+  for (const col of props.configurableColumns) {
+    const persisted = saved[col.key]
+    if (typeof persisted === 'boolean') {
+      merged[col.key] = persisted
+    }
+  }
+  return merged
+}
+
+function persistColumnVisibility(next: Record<string, boolean>): void {
+  if (!resolvedColumnStorageKey.value) return
+  lStorage.set(resolvedColumnStorageKey.value, next, null)
+}
+
+watch(
+  [() => props.configurableColumns, resolvedColumnStorageKey],
+  () => {
+    visibilityMap.value = loadColumnVisibility()
+  },
+  { immediate: true },
+)
+
+const checkedColumnKeys = computed<string[]>(() =>
+  props.configurableColumns
+    .filter((col) => visibilityMap.value[col.key] !== false)
+    .map((col) => col.key),
+)
+
+function handleCheckedColumnsChange(keys: Array<string | number | boolean>): void {
+  const selected = new Set(keys.map(String))
+  const next: Record<string, boolean> = {}
+  for (const col of props.configurableColumns) {
+    next[col.key] = selected.has(col.key)
+  }
+  visibilityMap.value = next
+  persistColumnVisibility(next)
+}
+
+function isColVisible(key: string): boolean {
+  if (props.configurableColumns.length === 0) return true
+  return visibilityMap.value[key] !== false
+}
+
+function resetColumnVisibility(): void {
+  const defaults = getDefaultVisibilityMap()
+  visibilityMap.value = defaults
+  if (resolvedColumnStorageKey.value) {
+    lStorage.remove(resolvedColumnStorageKey.value)
+  }
+}
 
 async function handleQuery(): Promise<void> {
   loading.value = true

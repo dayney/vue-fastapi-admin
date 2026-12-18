@@ -188,6 +188,10 @@ export default {
       passwordMismatch: 'The two new passwords do not match',
       forceChangePwdSubmit: 'Update Password & Continue',
       forceChangePwdSuccess: 'Password updated, entering system...',
+      userAgreement: 'User Agreement',
+      privacyPolicy: 'Privacy Policy',
+      agreementDialogTitle: 'User Agreement',
+      privacyDialogTitle: 'Privacy Policy',
     },
     profile: {
       avatarUploadTip: 'JPG/PNG/GIF/WEBP supported. Click avatar to upload.',

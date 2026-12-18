@@ -22,8 +22,8 @@
         class="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-caption font-semibold text-fg transition-colors hover:bg-subtle"
       >
         <img
-          v-if="siteStore.siteConfig.logo"
-          :src="siteStore.siteConfig.logo"
+          v-if="activeLogo"
+          :src="activeLogo"
           :alt="siteStore.siteConfig.shortName"
           class="h-5 w-5 rounded object-contain"
         />
@@ -193,6 +193,12 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 const siteStore = useSiteStore()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
+
+const activeLogo = computed(() =>
+  appStore.isDark
+    ? siteStore.siteConfig.logoDark || siteStore.siteConfig.logo
+    : siteStore.siteConfig.logo,
+)
 
 const breadcrumbs = computed(() =>
   route.matched

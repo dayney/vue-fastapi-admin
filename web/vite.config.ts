@@ -1,5 +1,5 @@
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import AutoImport from 'unplugin-auto-import/vite'
@@ -10,6 +10,20 @@ import IconsResolver from 'unplugin-icons/resolver'
 import { FileSystemIconLoader } from 'unplugin-icons/loaders'
 import { visualizer } from 'rollup-plugin-visualizer'
 
+function createVersionManifestPlugin(version: string, buildTime: string): Plugin {
+  return {
+    name: 'app-version-manifest',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version, buildTime }, null, 2),
+      })
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const srcDir = fileURLToPath(new URL('./src', import.meta.url))
@@ -18,9 +32,14 @@ export default defineConfig(({ mode }) => {
   const baseApi = env.VITE_BASE_API || '/api/v1'
   const useProxy = env.VITE_USE_PROXY === 'true'
   const analyze = env.VITE_ANALYZE === 'true'
+  const buildTime = new Date().toISOString()
+  const buildVersion = String(Date.now())
 
   return {
     base: env.VITE_PUBLIC_PATH || '/',
+    define: {
+      __APP_BUILD_VERSION__: JSON.stringify(buildVersion),
+    },
     resolve: {
       alias: {
         '@': srcDir,
@@ -106,6 +125,7 @@ export default defineConfig(({ mode }) => {
         scale: 1,
         defaultClass: 'inline-block',
       }),
+      createVersionManifestPlugin(buildVersion, buildTime),
       ...(analyze
         ? [
             visualizer({

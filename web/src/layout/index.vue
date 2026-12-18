@@ -47,6 +47,12 @@
         <main class="app-scroll min-h-0 flex-1">
           <AppMain />
         </main>
+        <footer
+          v-if="footerItems.length > 0"
+          class="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-border-subtle bg-surface px-4 py-2 text-caption text-fg-muted"
+        >
+          <span v-for="(item, idx) in footerItems" :key="idx">{{ item }}</span>
+        </footer>
       </div>
     </div>
 
@@ -105,6 +111,7 @@ import { useI18n } from 'vue-i18n'
 import { authApi, type LatestUnreadNotice } from '@/api/auth'
 import GlobalSearch from '@/components/common/GlobalSearch.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
+import { useVersionCheck } from '@/composables/useVersionCheck'
 import { useAppStore } from '@/stores'
 import { useSiteStore } from '@/stores/site'
 import { formatDateTime } from '@/utils/format'
@@ -116,6 +123,7 @@ import SideBar from './components/SideBar.vue'
 const { t } = useI18n()
 const appStore = useAppStore()
 const siteStore = useSiteStore()
+useVersionCheck()
 const breakpoints = useBreakpoints(breakpointsTailwind)
 const isCompactScreen = breakpoints.smaller('lg')
 const mobileDrawerOpen = ref(false)
@@ -127,6 +135,14 @@ const markingNoticeRead = ref(false)
 
 const showAnnouncement = computed(
   () => Boolean(siteStore.siteConfig.announcementBanner) && !bannerDismissed.value,
+)
+
+const footerItems = computed(() =>
+  [
+    siteStore.siteConfig.copyright,
+    siteStore.siteConfig.icpNumber,
+    siteStore.siteConfig.policeNumber,
+  ].filter(Boolean),
 )
 
 const noticePlainContent = computed(() => {

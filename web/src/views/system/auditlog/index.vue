@@ -4,6 +4,8 @@
       ref="tableRef"
       v-model:query-items="queryItems"
       :get-data="fetchAuditLogs"
+      column-storage-key="system-auditlog"
+      :configurable-columns="configurableColumns"
       @reset="handleResetExtra"
     >
       <template #queryBar>
@@ -66,101 +68,177 @@
         />
       </template>
 
-      <el-table-column prop="username" :label="t('views.auditlog.username')" min-width="105" show-overflow-tooltip />
-      <el-table-column prop="summary" :label="t('views.auditlog.summary')" min-width="140" show-overflow-tooltip />
-      <el-table-column prop="module" :label="t('views.auditlog.module')" min-width="105" show-overflow-tooltip />
-      <el-table-column prop="method" :label="t('views.auditlog.method')" width="95" align="center">
-        <template #default="{ row }">
-          <el-tag :type="resolveMethodTagType(row.method)" size="small" effect="light">
-            {{ row.method }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="path" :label="t('views.auditlog.path')" min-width="170" show-overflow-tooltip />
-      <el-table-column prop="status" :label="t('views.auditlog.status')" width="90" align="center">
-        <template #default="{ row }">
-          <el-tag :type="row.status >= 400 ? 'danger' : 'success'" size="small">
-            {{ row.status }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="user_ip" :label="t('views.auditlog.userIp')" min-width="125" show-overflow-tooltip>
-        <template #default="{ row }">
-          {{ row.user_ip || '-' }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="user_agent" :label="t('views.auditlog.userAgent')" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">
-          {{ row.user_agent || '-' }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="trace_id" :label="t('views.auditlog.traceId')" min-width="150" show-overflow-tooltip>
-        <template #default="{ row }">
-          <button
-            v-if="row.trace_id"
-            type="button"
-            class="inline-flex max-w-full items-center gap-1 truncate font-mono text-caption text-primary hover:underline"
-            :title="t('views.auditlog.copyTraceId')"
-            @click="copyTraceId(row.trace_id)"
-          >
-            <span class="truncate">{{ row.trace_id }}</span>
-          </button>
-          <span v-else>-</span>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('views.auditlog.requestBody')" width="90" align="center">
-        <template #default="{ row }">
-          <el-popover placement="left" :width="440" trigger="hover">
-            <template #reference>
-              <button
-                type="button"
-                class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-primary"
-              >
-                <AppIcon icon="carbon:data-view" size="md" />
-              </button>
-            </template>
-            <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
-              safeFormatJson(row.request_args) || t('common.noData')
-            }}</pre>
-          </el-popover>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('views.auditlog.responseBody')" width="90" align="center">
-        <template #default="{ row }">
-          <el-popover placement="left" :width="440" trigger="hover">
-            <template #reference>
-              <button
-                type="button"
-                class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-primary"
-              >
-                <AppIcon icon="carbon:data-view" size="md" />
-              </button>
-            </template>
-            <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
-              safeFormatJson(row.response_body) || t('common.noData')
-            }}</pre>
-          </el-popover>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('views.auditlog.responseTime')" width="90" align="center">
-        <template #default="{ row }">
-          <span class="text-caption text-fg-secondary">
-            {{ t('views.auditlog.secondsUnit', { time: row.response_time }) }}
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('views.auditlog.createdAt')" min-width="165" align="center">
-        <template #default="{ row }">
-          {{ formatDateTime(row.created_at) }}
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('common.actions')" width="80" align="center" fixed="right">
-        <template #default="{ row }">
-          <el-button type="primary" link @click="openDetail(row as AuditLogItem)">
-            {{ t('views.auditlog.detailBtn') }}
-          </el-button>
-        </template>
-      </el-table-column>
+      <template #default="{ isColVisible }">
+        <el-table-column
+          v-if="isColVisible('username')"
+          prop="username"
+          :label="t('views.auditlog.username')"
+          min-width="105"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          v-if="isColVisible('summary')"
+          prop="summary"
+          :label="t('views.auditlog.summary')"
+          min-width="140"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          v-if="isColVisible('module')"
+          prop="module"
+          :label="t('views.auditlog.module')"
+          min-width="105"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          v-if="isColVisible('method')"
+          prop="method"
+          :label="t('views.auditlog.method')"
+          width="95"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tag :type="resolveMethodTagType(row.method)" size="small" effect="light">
+              {{ row.method }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('path')"
+          prop="path"
+          :label="t('views.auditlog.path')"
+          min-width="170"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          v-if="isColVisible('status')"
+          prop="status"
+          :label="t('views.auditlog.status')"
+          width="90"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tag :type="row.status >= 400 ? 'danger' : 'success'" size="small">
+              {{ row.status }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('user_ip')"
+          prop="user_ip"
+          :label="t('views.auditlog.userIp')"
+          min-width="125"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            {{ row.user_ip || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('user_agent')"
+          prop="user_agent"
+          :label="t('views.auditlog.userAgent')"
+          min-width="180"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            {{ row.user_agent || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('trace_id')"
+          prop="trace_id"
+          :label="t('views.auditlog.traceId')"
+          min-width="150"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <button
+              v-if="row.trace_id"
+              type="button"
+              class="inline-flex max-w-full items-center gap-1 truncate font-mono text-caption text-primary hover:underline"
+              :title="t('views.auditlog.copyTraceId')"
+              @click="copyTraceId(row.trace_id)"
+            >
+              <span class="truncate">{{ row.trace_id }}</span>
+            </button>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('request_args')"
+          :label="t('views.auditlog.requestBody')"
+          width="90"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-popover placement="left" :width="440" trigger="hover">
+              <template #reference>
+                <button
+                  type="button"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-primary"
+                >
+                  <AppIcon icon="carbon:data-view" size="md" />
+                </button>
+              </template>
+              <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
+                safeFormatJson(row.request_args) || t('common.noData')
+              }}</pre>
+            </el-popover>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('response_body')"
+          :label="t('views.auditlog.responseBody')"
+          width="90"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-popover placement="left" :width="440" trigger="hover">
+              <template #reference>
+                <button
+                  type="button"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-secondary transition-colors hover:bg-subtle hover:text-primary"
+                >
+                  <AppIcon icon="carbon:data-view" size="md" />
+                </button>
+              </template>
+              <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
+                safeFormatJson(row.response_body) || t('common.noData')
+              }}</pre>
+            </el-popover>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('response_time')"
+          :label="t('views.auditlog.responseTime')"
+          width="90"
+          align="center"
+        >
+          <template #default="{ row }">
+            <span class="text-caption text-fg-secondary">
+              {{ t('views.auditlog.secondsUnit', { time: row.response_time }) }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-if="isColVisible('created_at')"
+          :label="t('views.auditlog.createdAt')"
+          min-width="165"
+          align="center"
+        >
+          <template #default="{ row }">
+            {{ formatDateTime(row.created_at) }}
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="80" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" link @click="openDetail(row as AuditLogItem)">
+              {{ t('views.auditlog.detailBtn') }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </template>
     </CrudTable>
 
     <el-drawer
@@ -226,7 +304,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { useI18n } from 'vue-i18n'
 import { auditLogApi } from '@/api'
@@ -267,6 +345,22 @@ const queryItems = ref<AuditLogQuery>({
 
 const drawerVisible = ref(false)
 const activeDetail = ref<AuditLogItem | null>(null)
+
+const configurableColumns = computed(() => [
+  { key: 'username', label: t('views.auditlog.username') },
+  { key: 'summary', label: t('views.auditlog.summary') },
+  { key: 'module', label: t('views.auditlog.module') },
+  { key: 'method', label: t('views.auditlog.method') },
+  { key: 'path', label: t('views.auditlog.path') },
+  { key: 'status', label: t('views.auditlog.status') },
+  { key: 'user_ip', label: t('views.auditlog.userIp') },
+  { key: 'user_agent', label: t('views.auditlog.userAgent') },
+  { key: 'trace_id', label: t('views.auditlog.traceId') },
+  { key: 'request_args', label: t('views.auditlog.requestBody') },
+  { key: 'response_body', label: t('views.auditlog.responseBody') },
+  { key: 'response_time', label: t('views.auditlog.responseTime') },
+  { key: 'created_at', label: t('views.auditlog.createdAt') },
+])
 
 function normalizeStatusQuery(status: AuditLogQuery['status']): number | undefined {
   if (status === null || status === undefined) return undefined

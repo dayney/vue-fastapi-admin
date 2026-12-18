@@ -31,7 +31,13 @@ export interface SiteConfigState {
   description: string
   copyright: string
   logo: string
+  logoDark: string
   favicon: string
+  loginBg: string
+  icpNumber: string
+  policeNumber: string
+  userAgreement: string
+  privacyPolicy: string
   watermarkEnabled: boolean
   maintenanceMode: boolean
   announcementBanner: string

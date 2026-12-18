@@ -1,7 +1,7 @@
 <template>
   <div
     class="relative flex min-h-full w-full items-center justify-center bg-canvas bg-cover bg-center p-4"
-    :style="{ backgroundImage: `url(${loginBg})` }"
+    :style="{ backgroundImage: `url(${backgroundImageUrl})` }"
   >
     <!-- 背景暗化蒙层，使用语义阴影变量保证明暗模式下对比度清晰 -->
     <div class="pointer-events-none absolute inset-0 bg-canvas/70 backdrop-blur-sm" />
@@ -49,8 +49,8 @@
         <div class="hidden flex-col justify-between border-r border-default bg-primary-soft p-8 md:flex">
           <div class="flex items-center gap-3">
             <img
-              v-if="siteConfig.logo"
-              :src="siteConfig.logo"
+              v-if="activeLogo"
+              :src="activeLogo"
               :alt="siteConfig.name"
               class="h-9 w-9 rounded-lg object-contain"
             />
@@ -71,8 +71,8 @@
         <div class="flex flex-col justify-center p-8 sm:p-10">
           <div class="mb-6 flex items-center gap-3 md:hidden">
             <img
-              v-if="siteConfig.logo"
-              :src="siteConfig.logo"
+              v-if="activeLogo"
+              :src="activeLogo"
               :alt="siteConfig.name"
               class="h-8 w-8 rounded-lg object-contain"
             />
@@ -170,10 +170,46 @@
         </div>
       </div>
 
-      <p v-if="siteConfig.copyright" class="mt-4 text-center text-caption text-fg-muted">
-        {{ siteConfig.copyright }}
-      </p>
+      <div
+        v-if="footerMetaItems.length > 0 || siteConfig.userAgreement || siteConfig.privacyPolicy"
+        class="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center text-caption text-fg-muted"
+      >
+        <span v-for="(item, idx) in footerMetaItems" :key="idx">{{ item }}</span>
+        <button
+          v-if="siteConfig.userAgreement"
+          type="button"
+          class="text-caption text-fg-secondary transition-colors hover:text-primary hover:underline"
+          @click="openLegalDialog('agreement')"
+        >
+          {{ t('views.login.userAgreement') }}
+        </button>
+        <button
+          v-if="siteConfig.privacyPolicy"
+          type="button"
+          class="text-caption text-fg-secondary transition-colors hover:text-primary hover:underline"
+          @click="openLegalDialog('privacy')"
+        >
+          {{ t('views.login.privacyPolicy') }}
+        </button>
+      </div>
     </div>
+
+    <!-- 用户协议 / 隐私政策查看弹窗 -->
+    <el-dialog
+      v-model="legalDialogVisible"
+      :title="legalDialogTitle"
+      width="620px"
+      align-center
+    >
+      <div class="app-scroll max-h-96 rounded-xl border border-default bg-subtle p-4 text-body leading-relaxed whitespace-pre-wrap text-fg">
+        {{ legalDialogContent }}
+      </div>
+      <template #footer>
+        <el-button type="primary" @click="legalDialogVisible = false">
+          {{ t('common.close') }}
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 首次登录强制改密弹窗 -->
     <el-dialog
@@ -247,7 +283,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import { authApi } from '@/api/auth'
-import loginBg from '@/assets/images/login_bg.webp'
+import defaultLoginBg from '@/assets/images/login_bg.webp'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import { LOCALE_OPTIONS, type SupportedLocale } from '@/i18n'
 import { addDynamicRoutes } from '@/router'
@@ -265,6 +301,34 @@ const siteStore = useSiteStore()
 const dictStore = useDictStore()
 
 const siteConfig = computed(() => siteStore.siteConfig)
+const backgroundImageUrl = computed(() => siteConfig.value.loginBg || defaultLoginBg)
+const activeLogo = computed(() =>
+  appStore.isDark ? siteConfig.value.logoDark || siteConfig.value.logo : siteConfig.value.logo,
+)
+const footerMetaItems = computed(() =>
+  [siteConfig.value.copyright, siteConfig.value.icpNumber, siteConfig.value.policeNumber].filter(Boolean),
+)
+
+type LegalDocType = 'agreement' | 'privacy'
+const legalDialogVisible = ref(false)
+const legalDialogType = ref<LegalDocType>('agreement')
+
+const legalDialogTitle = computed(() =>
+  legalDialogType.value === 'agreement'
+    ? t('views.login.agreementDialogTitle')
+    : t('views.login.privacyDialogTitle'),
+)
+
+const legalDialogContent = computed(() =>
+  legalDialogType.value === 'agreement'
+    ? siteConfig.value.userAgreement
+    : siteConfig.value.privacyPolicy,
+)
+
+function openLegalDialog(type: LegalDocType): void {
+  legalDialogType.value = type
+  legalDialogVisible.value = true
+}
 
 const formRef = ref<FormInstance | null>(null)
 const loading = ref(false)
