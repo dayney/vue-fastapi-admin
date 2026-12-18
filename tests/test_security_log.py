@@ -49,7 +49,7 @@ from app.models.enums import (
     OperateType,
 )
 from app.models.job import DbBackup
-from app.models.log import ErrorLog, OperateLog
+from app.models.log import ErrorLog, LoginLog, OperateLog
 from app.models.notice import NotifyMessage
 from app.models.security import LoginAttempt, LoginCaptcha, PasswordHistory, UserSession
 from app.schemas.base import Success
@@ -1043,3 +1043,83 @@ class TestSecurityLogAndMonitor(unittest.TestCase):
                     self.assertIsNotNone(op)
 
             prod_client.portal.call(_verify_reset_state)
+
+    def test_09_ip_whitelist_and_blacklist_access_control(self):
+        """验证登录 IP 黑白名单（单 IP、CIDR 网段及非标准 IP 安全处理）与 LoginLog 记录。"""
+        old_black = self.client.portal.call(
+            self._set_config, "security.ip_blacklist", '["192.168.50.10", "10.20.0.0/16"]'
+        )
+        old_white = self.client.portal.call(self._set_config, "security.ip_whitelist", "[]")
+        try:
+            # 1) 黑名单单 IP 拦截并记录 LoginLog
+            blk_single = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                headers={"X-Forwarded-For": "192.168.50.10"},
+            )
+            self.assertEqual(blk_single.status_code, 403, blk_single.text)
+            self.assertEqual(blk_single.json()["msg"], "当前 IP 不允许登录后台")
+
+            async def _check_blocked_login_log() -> None:
+                async with database.AsyncSessionLocal() as session:
+                    rec = await session.scalar(
+                        select(LoginLog)
+                        .where(LoginLog.user_ip == "192.168.50.10", LoginLog.username == "admin")
+                        .order_by(LoginLog.id.desc())
+                        .limit(1)
+                    )
+                    assert rec is not None
+                    self.assertEqual(rec.fail_reason, "当前 IP 不允许登录后台")
+                    self.assertNotEqual(rec.result, LoginResult.SUCCESS.value)
+
+            self.client.portal.call(_check_blocked_login_log)
+
+            # 2) 黑名单 CIDR 网段拦截
+            blk_cidr = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                headers={"X-Forwarded-For": "10.20.88.9"},
+            )
+            self.assertEqual(blk_cidr.status_code, 403, blk_cidr.text)
+
+            # 3) 未命中黑名单且白名单为空时正常放行
+            allow_other = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                headers={"X-Forwarded-For": "172.16.10.5"},
+            )
+            self.assertEqual(allow_other.status_code, 200, allow_other.text)
+
+            # 4) 白名单（单 IP + CIDR）启用时仅放行命中 IP，非标准 IP（testclient）安全拒绝不崩溃
+            self.client.portal.call(self._set_config, "security.ip_blacklist", "[]")
+            self.client.portal.call(self._set_config, "security.ip_whitelist", '["127.0.0.1", "10.30.0.0/24"]')
+
+            non_std_blocked = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+            )
+            self.assertEqual(non_std_blocked.status_code, 403, non_std_blocked.text)
+
+            not_in_white = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                headers={"X-Forwarded-For": "192.168.1.99"},
+            )
+            self.assertEqual(not_in_white.status_code, 403, not_in_white.text)
+
+            in_white_single = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                headers={"X-Forwarded-For": "127.0.0.1"},
+            )
+            self.assertEqual(in_white_single.status_code, 200, in_white_single.text)
+
+            in_white_cidr = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+                headers={"X-Forwarded-For": "10.30.0.42"},
+            )
+            self.assertEqual(in_white_cidr.status_code, 200, in_white_cidr.text)
+        finally:
+            self.client.portal.call(self._set_config, "security.ip_blacklist", old_black)
+            self.client.portal.call(self._set_config, "security.ip_whitelist", old_white)

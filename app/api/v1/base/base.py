@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.controllers.session import (
+    check_ip_access_control,
     check_login_lock,
     check_maintenance_mode,
     clear_login_failures,
@@ -59,7 +60,20 @@ async def login_access_token(
     credentials: LoginCredentialsSchema,
     session: AsyncSession = Depends(get_session),
 ):
-    """校验验证码、登录锁、用户名密码与维护模式，签发带 session_id 的双令牌并写入登录日志。"""
+    """校验 IP 黑白名单、验证码、登录锁、用户名密码与维护模式，签发带 session_id 的双令牌并写入登录日志。"""
+    try:
+        await check_ip_access_control(session, CTX_CLIENT_IP.get())
+    except HTTPException as exc:
+        await record_login_log(
+            session,
+            log_type=LoginType.LOGIN,
+            username=credentials.username,
+            result=LoginResult.BAD_CREDENTIALS,
+            fail_reason=str(exc.detail),
+        )
+        await session.commit()
+        raise
+
     captcha_enabled = bool(await get_security_config(session, "security.captcha_enabled"))
     if captcha_enabled:
         try:

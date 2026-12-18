@@ -11,6 +11,7 @@ from app.core.ctx import CTX_USER_ID
 from app.core.data_scope import build_data_scope_filter, invalidate_permission_cache
 from app.core.database import get_session
 from app.core.dependency import DependAuth
+from app.core.masking import has_sensitive_view_perm, mask_email, mask_phone
 from app.core.operate_log import record_operate_log
 from app.models.admin import Dept, User
 from app.models.base import orm_to_dict
@@ -77,12 +78,17 @@ async def list_user(
         depts = (await session.scalars(select(Dept).where(Dept.id.in_(dept_ids), Dept.deleted_at.is_(None)))).all()
         dept_map = {dept.id: orm_to_dict(dept) for dept in depts}
 
+    can_view_sensitive = await has_sensitive_view_perm(session, current_user)
+
     for item in data:
         cur_dept_id = item.pop("dept_id", None)
         item["dept"] = dept_map.get(cur_dept_id, {}) if cur_dept_id else {}
         item["roles"] = [r for r in item["roles"] if r.get("deleted_at") is None]
         item["posts"] = [p for p in item["posts"] if p.get("deleted_at") is None]
         item["post_ids"] = [p["id"] for p in item["posts"]]
+        if not can_view_sensitive:
+            item["phone"] = mask_phone(item.get("phone"))
+            item["email"] = mask_email(item.get("email"))
 
     return SuccessExtra(data=data, total=total, page=page, page_size=page_size)
 

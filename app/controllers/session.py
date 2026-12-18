@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import json
 import math
 import string
@@ -113,6 +114,50 @@ async def check_maintenance_mode(session: AsyncSession, user: User | None) -> No
     maintenance_mode = bool(await get_security_config(session, "site.maintenance_mode"))
     if maintenance_mode and (user is None or not user.is_superuser):
         raise HTTPException(status_code=503, detail="系统正在维护中，仅超级管理员可登录")
+
+
+def _ip_matches_rules(client_ip: str, rules: list[str]) -> bool:
+    """判断客户端 IP 是否命中单 IP 或 CIDR 网段规则列表；非标准 IP 字符串安全回退为精确匹配。"""
+    normalized_ip = client_ip.strip()
+    if not normalized_ip:
+        return False
+
+    try:
+        parsed_ip = ipaddress.ip_address(normalized_ip)
+    except ValueError:
+        parsed_ip = None
+
+    for rule in rules:
+        if normalized_ip == rule:
+            return True
+        if parsed_ip is None:
+            continue
+        try:
+            network = ipaddress.ip_network(rule, strict=False)
+        except ValueError:
+            continue
+        if parsed_ip in network:
+            return True
+    return False
+
+
+async def check_ip_access_control(session: AsyncSession, client_ip: str) -> None:
+    """校验登录 IP 黑白名单策略：命中黑名单或白名单非空且未命中时拒绝登录。"""
+    raw_blacklist = await get_security_config(session, "security.ip_blacklist")
+    raw_whitelist = await get_security_config(session, "security.ip_whitelist")
+
+    if not isinstance(raw_blacklist, list):
+        raise ValueError("系统参数 security.ip_blacklist 必须为 JSON 数组")
+    if not isinstance(raw_whitelist, list):
+        raise ValueError("系统参数 security.ip_whitelist 必须为 JSON 数组")
+
+    blacklist = [str(item).strip() for item in raw_blacklist if str(item).strip()]
+    whitelist = [str(item).strip() for item in raw_whitelist if str(item).strip()]
+
+    if blacklist and _ip_matches_rules(client_ip, blacklist):
+        raise HTTPException(status_code=403, detail="当前 IP 不允许登录后台")
+    if whitelist and not _ip_matches_rules(client_ip, whitelist):
+        raise HTTPException(status_code=403, detail="当前 IP 不允许登录后台")
 
 
 async def check_login_lock(session: AsyncSession, username: str) -> None:

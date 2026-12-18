@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.admin import Menu
@@ -215,6 +215,7 @@ DEFAULT_PAGE_CONTROLS: tuple[ControlSeedSpec, ...] = (
     ControlSeedSpec("user", MenuType.BUTTON, "重置密码", "system:user:reset_password", 4),
     ControlSeedSpec("user", MenuType.BUTTON, "导入用户", "system:user:import", 5),
     ControlSeedSpec("user", MenuType.BUTTON, "导出用户", "system:user:export", 6),
+    ControlSeedSpec("user", MenuType.BUTTON, "查看用户敏感明文", "system:user:sensitive", 7),
     # 部门管理
     ControlSeedSpec("dept", MenuType.BUTTON, "新增部门", "system:dept:create", 1),
     ControlSeedSpec("dept", MenuType.BUTTON, "编辑部门", "system:dept:update", 2),
@@ -374,3 +375,107 @@ async def seed_initial_menus(session: AsyncSession) -> bool:
     session.add_all(controls)
     await session.flush()
     return True
+
+
+async def sync_system_menus(session: AsyncSession) -> dict[str, int]:
+    """
+    增量同步【系统管理】目录、19 个系统页面与默认页面控件（绝不覆盖用户自定义名称）。
+    返回 {"pages_added": 新增页面数, "controls_added": 新增控件数}。
+    """
+    parent_menu = await session.scalar(
+        select(Menu).where(Menu.path == "/system", Menu.menu_type == MenuType.CATALOG.value).limit(1)
+    )
+    if parent_menu is None:
+        parent_menu = Menu(
+            menu_type=MenuType.CATALOG.value,
+            name="系统管理",
+            path="/system",
+            sort=1,
+            parent_id=0,
+            status=CommonStatus.NORMAL.value,
+            icon="carbon:gui-management",
+            is_hidden=False,
+            component="Layout",
+            component_name="SystemLayout",
+            keepalive=False,
+            always_show=True,
+            is_builtin=True,
+            redirect="/system/user",
+        )
+        session.add(parent_menu)
+        await session.flush()
+    else:
+        parent_menu.is_builtin = True
+        parent_menu.always_show = True
+        parent_menu.status = CommonStatus.NORMAL.value
+        await session.flush()
+
+    page_map: dict[str, Menu] = {}
+    pages_added = 0
+    for spec in SYSTEM_PAGES:
+        existing_page = await session.scalar(
+            select(Menu)
+            .where(
+                or_(
+                    (Menu.parent_id == parent_menu.id) & (Menu.path == spec.path),
+                    Menu.component == spec.component,
+                )
+            )
+            .limit(1)
+        )
+        if existing_page is not None:
+            if not existing_page.component_name:
+                existing_page.component_name = spec.component_name
+            existing_page.sort = spec.sort
+            existing_page.is_builtin = True
+            page_map[spec.key] = existing_page
+        else:
+            page_obj = Menu(
+                menu_type=MenuType.MENU.value,
+                name=spec.name,
+                path=spec.path,
+                sort=spec.sort,
+                parent_id=parent_menu.id,
+                status=CommonStatus.NORMAL.value,
+                icon=spec.icon,
+                is_hidden=False,
+                component=spec.component,
+                component_name=spec.component_name,
+                keepalive=False,
+                is_builtin=True,
+            )
+            session.add(page_obj)
+            page_map[spec.key] = page_obj
+            pages_added += 1
+
+    await session.flush()
+
+    existing_perms = {
+        perm for perm in (await session.scalars(select(Menu.perms).where(Menu.perms.is_not(None)))).all() if perm
+    }
+    new_controls: list[Menu] = []
+    for spec in DEFAULT_PAGE_CONTROLS:
+        if spec.perms in existing_perms:
+            continue
+        new_controls.append(
+            Menu(
+                menu_type=spec.menu_type.value,
+                name=spec.name,
+                perms=spec.perms,
+                path="",
+                component="",
+                status=CommonStatus.NORMAL.value,
+                is_hidden=False,
+                keepalive=False,
+                is_builtin=True,
+                redirect=None,
+                parent_id=page_map[spec.page_key].id,
+                sort=spec.sort,
+            )
+        )
+        existing_perms.add(spec.perms)
+
+    if new_controls:
+        session.add_all(new_controls)
+    await session.flush()
+    return {"pages_added": pages_added, "controls_added": len(new_controls)}

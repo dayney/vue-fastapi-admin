@@ -80,3 +80,7 @@ upgrade: ## 应用 Alembic 数据库迁移
 .PHONY: seed
 seed: ## 幂等初始化默认超管、菜单、API 与角色种子数据
 	uv run python -m app.seeds.bootstrap
+
+.PHONY: seed-sync
+seed-sync: ## 增量同步存量数据库系统菜单、API、字典、参数与内置任务
+	uv run python -m app.seeds.bootstrap --sync-system

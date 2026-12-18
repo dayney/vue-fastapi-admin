@@ -3,15 +3,17 @@ import unittest
 
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import selectinload
 
 from app import app
 from app.core import database
 from app.models.admin import Api, Menu, Role, User
 from app.models.config import SysConfig
 from app.models.dict import DictData, DictType
+from app.models.enums import CommonStatus, MenuType
 from app.models.job import ScheduledJob
 from app.models.notice import NotifyTemplate
-from app.seeds.bootstrap import run_bootstrap
+from app.seeds.bootstrap import _BUILTIN_CONFIG_SPECS, run_bootstrap, run_sync_system
 from app.seeds.menu_seed import DEFAULT_PAGE_CONTROLS, SYSTEM_PAGES
 from app.utils.password import verify_password
 from tests.conftest import (
@@ -201,6 +203,202 @@ class TestBootstrapSeedDecoupling(unittest.TestCase):
         pwd_hash = asyncio.run(_get_admin_hash())
         ensure_test_database_configured()
         self.assertFalse(verify_password("123456", pwd_hash))
+
+    def test_06_sync_system_upgrades_legacy_menu_and_api_tables(self):
+        reset_test_database()
+
+        async def _seed_legacy_db() -> tuple[int, str]:
+            try:
+                async with database.AsyncSessionLocal() as session:
+                    legacy_user = User(
+                        username="legacy_admin",
+                        nickname="老库管理员",
+                        email="legacy_admin@example.com",
+                        password="legacy-hashed-password-unchanged",
+                        status=CommonStatus.NORMAL.value,
+                        is_superuser=True,
+                    )
+                    session.add(legacy_user)
+
+                    # 模拟老库仅有 /system 目录 + 旧 6 菜单，且无内置标记、无 component_name、无按钮控件
+                    catalog = Menu(
+                        menu_type=MenuType.CATALOG.value,
+                        name="系统管理",
+                        path="/system",
+                        sort=1,
+                        parent_id=0,
+                        status=CommonStatus.NORMAL.value,
+                        icon="carbon:gui-management",
+                        is_hidden=False,
+                        component="Layout",
+                        component_name="SystemLayout",
+                        keepalive=False,
+                        always_show=False,
+                        is_builtin=False,
+                    )
+                    session.add(catalog)
+                    await session.flush()
+
+                    legacy_specs = [
+                        ("用户管理-老系统", "user", 10, "/system/user"),
+                        ("部门管理", "dept", 20, "/system/dept"),
+                        ("角色管理", "role", 30, "/system/role"),
+                        ("菜单管理", "menu", 40, "/system/menu"),
+                        ("API管理", "api", 50, "/system/api"),
+                        ("审计日志", "auditlog", 60, "/system/auditlog"),
+                    ]
+                    legacy_pages: list[Menu] = []
+                    for name, path, sort, component in legacy_specs:
+                        legacy_pages.append(
+                            Menu(
+                                menu_type=MenuType.MENU.value,
+                                name=name,
+                                path=path,
+                                sort=sort,
+                                parent_id=catalog.id,
+                                status=CommonStatus.NORMAL.value,
+                                is_hidden=False,
+                                component=component,
+                                component_name="",
+                                keepalive=False,
+                                is_builtin=False,
+                            )
+                        )
+                    session.add_all(legacy_pages)
+                    await session.flush()
+
+                    admin_role = Role(
+                        name="管理员",
+                        code="admin",
+                        desc="老库管理员角色",
+                        status=CommonStatus.NORMAL.value,
+                        is_builtin=True,
+                        menus=[catalog, *legacy_pages],
+                        apis=[],
+                    )
+                    session.add(admin_role)
+                    await session.commit()
+                    return int(legacy_user.id), legacy_user.password or ""
+            finally:
+                await database.engine.dispose()
+
+        legacy_uid, legacy_pwd = asyncio.run(_seed_legacy_db())
+        ensure_test_database_configured()
+
+        async def _run_sync() -> dict[str, int]:
+            try:
+                return await run_sync_system()
+            finally:
+                await database.engine.dispose()
+
+        first_sync = asyncio.run(_run_sync())
+        ensure_test_database_configured()
+
+        self.assertEqual(first_sync["pages_added"], len(SYSTEM_PAGES) - 6)
+        self.assertEqual(first_sync["controls_added"], len(DEFAULT_PAGE_CONTROLS))
+        self.assertEqual(first_sync["dict_types_added"], 11)
+        self.assertEqual(first_sync["configs_added"], len(_BUILTIN_CONFIG_SPECS))
+        self.assertEqual(first_sync["notify_templates_added"], 2)
+        self.assertEqual(first_sync["jobs_added"], 5)
+        self.assertGreater(first_sync["apis_total"], 0)
+        self.assertGreater(first_sync["admin_menus_added"], 0)
+        self.assertEqual(first_sync["admin_apis_added"], first_sync["apis_total"])
+
+        async def _inspect_upgraded_db() -> None:
+            try:
+                async with database.AsyncSessionLocal() as session:
+                    catalog = await session.scalar(
+                        select(Menu).where(Menu.path == "/system", Menu.menu_type == MenuType.CATALOG.value)
+                    )
+                    assert catalog is not None
+                    self.assertTrue(catalog.is_builtin)
+                    self.assertTrue(catalog.always_show)
+                    self.assertEqual(catalog.status, CommonStatus.NORMAL.value)
+
+                    pages = list(
+                        (
+                            await session.scalars(
+                                select(Menu).where(
+                                    Menu.parent_id == catalog.id,
+                                    Menu.menu_type == MenuType.MENU.value,
+                                )
+                            )
+                        ).all()
+                    )
+                    self.assertEqual(len(pages), len(SYSTEM_PAGES))
+                    by_path = {p.path: p for p in pages}
+                    self.assertEqual(by_path["user"].name, "用户管理-老系统")
+                    self.assertEqual(by_path["user"].component_name, "SystemUser")
+                    self.assertEqual(by_path["user"].sort, 1)
+                    self.assertTrue(by_path["user"].is_builtin)
+
+                    controls = list(
+                        (
+                            await session.scalars(
+                                select(Menu).where(
+                                    Menu.menu_type.in_([MenuType.BUTTON.value, MenuType.TAB.value]),
+                                )
+                            )
+                        ).all()
+                    )
+                    self.assertEqual(len(controls), len(DEFAULT_PAGE_CONTROLS))
+                    self.assertIn("system:user:sensitive", {c.perms for c in controls})
+
+                    public_post_all = await session.scalar(
+                        select(Api).where(Api.method == "GET", Api.path == "/api/v1/post/all")
+                    )
+                    public_dash = await session.scalar(
+                        select(Api).where(Api.method == "GET", Api.path == "/api/v1/monitor/dashboard")
+                    )
+                    assert public_post_all is not None and public_dash is not None
+                    self.assertTrue(public_post_all.is_public)
+                    self.assertTrue(public_dash.is_public)
+
+                    admin_role = await session.scalar(
+                        select(Role)
+                        .options(selectinload(Role.menus), selectinload(Role.apis))
+                        .where(Role.code == "admin")
+                    )
+                    assert admin_role is not None
+                    self.assertEqual(len(admin_role.menus), 1 + len(SYSTEM_PAGES) + len(DEFAULT_PAGE_CONTROLS))
+                    self.assertEqual(len(admin_role.apis), first_sync["apis_total"])
+
+                    # 老用户保持原封不动
+                    user_count = int(await session.scalar(select(func.count(User.id))) or 0)
+                    self.assertEqual(user_count, 1)
+                    kept_user = await session.scalar(select(User).where(User.id == legacy_uid))
+                    assert kept_user is not None
+                    self.assertEqual(kept_user.username, "legacy_admin")
+                    self.assertEqual(kept_user.password, legacy_pwd)
+                    self.assertEqual(kept_user.email, "legacy_admin@example.com")
+            finally:
+                await database.engine.dispose()
+
+        asyncio.run(_inspect_upgraded_db())
+        ensure_test_database_configured()
+
+        counts_after_first = self._fetch_table_counts()
+        self.assertEqual(counts_after_first["dict_type"], 11)
+        self.assertEqual(counts_after_first["sys_config"], len(_BUILTIN_CONFIG_SPECS))
+        self.assertEqual(counts_after_first["notify_template"], 2)
+        self.assertEqual(counts_after_first["scheduled_job"], 5)
+
+        # 重复执行幂等：所有新增字段均应为 0
+        second_sync = asyncio.run(_run_sync())
+        ensure_test_database_configured()
+        for key in (
+            "pages_added",
+            "controls_added",
+            "dict_types_added",
+            "dict_data_added",
+            "configs_added",
+            "notify_templates_added",
+            "jobs_added",
+            "admin_menus_added",
+            "admin_apis_added",
+        ):
+            self.assertEqual(second_sync[key], 0, f"expected {key} == 0 on rerun, got {second_sync}")
+        self.assertEqual(self._fetch_table_counts(), counts_after_first)
 
 
 if __name__ == "__main__":

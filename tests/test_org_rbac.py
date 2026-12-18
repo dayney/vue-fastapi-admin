@@ -29,6 +29,7 @@ from app.core.data_scope import (
 )
 from app.core.dependency import DependPermission
 from app.core.init_app import make_middlewares, register_exceptions
+from app.core.masking import mask_email, mask_phone
 from app.models.admin import Api, Dept, Menu, Role, User
 from app.models.enums import CommonStatus, DataScope
 from tests.conftest import TEST_ADMIN_PASSWORD, reset_test_database, seed_test_database
@@ -116,6 +117,7 @@ class TestOrgRbacEnhancements(unittest.TestCase):
         *,
         username: str,
         email: str,
+        phone: str | None = None,
         password: str = "UserPass!2026",
         dept_id: int | None = None,
         role_ids: list[int] | None = None,
@@ -127,6 +129,7 @@ class TestOrgRbacEnhancements(unittest.TestCase):
             json={
                 "username": username,
                 "email": email,
+                "phone": phone,
                 "password": password,
                 "status": CommonStatus.NORMAL.value,
                 "is_superuser": is_superuser,
@@ -777,3 +780,101 @@ class TestOrgRbacEnhancements(unittest.TestCase):
             pref_get1.json()["data"],
             {"theme": "dark", "locale": "en-US", "layout": "side"},
         )
+
+    def test_06_user_list_sensitive_field_masking_and_permission(self):
+        # 1) 脱敏工具函数单元测试
+        self.assertEqual(mask_phone("13812345678"), "138****5678")
+        self.assertEqual(mask_phone("12345678"), "12****78")
+        self.assertIsNone(mask_phone(None))
+        self.assertEqual(mask_phone(""), "")
+        self.assertEqual(mask_email("alice@example.com"), "a***@example.com")
+        self.assertIsNone(mask_email(None))
+
+        # 2) 创建目标用户（含完整手机号与邮箱）以及观察者角色
+        self._create_user(
+            username="mask_target_u",
+            email="mask_target@example.com",
+            phone="13812345678",
+        )
+        viewer_role_id = self._create_role("用户列表查看角色", "user_list_viewer", DataScope.ALL.value)
+
+        async def _grant_user_list_api() -> int:
+            async with database.AsyncSessionLocal() as session:
+                role = await session.scalar(
+                    select(Role).options(selectinload(Role.apis)).where(Role.id == viewer_role_id)
+                )
+                assert role is not None
+                list_api = await session.scalar(select(Api).where(Api.method == "GET", Api.path == "/api/v1/user/list"))
+                assert list_api is not None
+                role.apis = [list_api]
+                sensitive_menu = await session.scalar(select(Menu).where(Menu.perms == "system:user:sensitive"))
+                assert sensitive_menu is not None
+                await session.commit()
+                return int(sensitive_menu.id)
+
+        sensitive_menu_id = self.client.portal.call(_grant_user_list_api)
+        self._create_user(
+            username="mask_viewer_u",
+            email="mask_viewer@example.com",
+            phone="13900001111",
+            role_ids=[viewer_role_id],
+        )
+        viewer_token = self._login(self.client, "mask_viewer_u", "UserPass!2026")
+        viewer_headers = {"token": viewer_token}
+
+        # 3) 超管查询保持明文
+        su_resp = self.client.get(
+            "/api/v1/user/list",
+            params={"username": "mask_target_u"},
+            headers=self.admin_headers,
+        )
+        self.assertEqual(su_resp.status_code, 200, su_resp.text)
+        self.assertEqual(su_resp.json()["data"][0]["phone"], "13812345678")
+        self.assertEqual(su_resp.json()["data"][0]["email"], "mask_target@example.com")
+
+        # 4) 无 system:user:sensitive 权限的普通角色返回脱敏值
+        masked_resp = self.client.get(
+            "/api/v1/user/list",
+            params={"username": "mask_target_u"},
+            headers=viewer_headers,
+        )
+        self.assertEqual(masked_resp.status_code, 200, masked_resp.text)
+        self.assertEqual(masked_resp.json()["data"][0]["phone"], "138****5678")
+        self.assertEqual(masked_resp.json()["data"][0]["email"], "m***@example.com")
+
+        # 5) 授予 system:user:sensitive 按钮权限后返回明文
+        async def _set_sensitive_perm(*, enabled: bool, menu_status: int = CommonStatus.NORMAL.value) -> None:
+            async with database.AsyncSessionLocal() as session:
+                role = await session.scalar(
+                    select(Role).options(selectinload(Role.menus)).where(Role.id == viewer_role_id)
+                )
+                assert role is not None
+                menu = await session.scalar(select(Menu).where(Menu.id == sensitive_menu_id))
+                assert menu is not None
+                menu.status = menu_status
+                role.menus = [menu] if enabled else []
+                await session.commit()
+
+        self.client.portal.call(lambda: _set_sensitive_perm(enabled=True, menu_status=CommonStatus.NORMAL.value))
+        plain_resp = self.client.get(
+            "/api/v1/user/list",
+            params={"username": "mask_target_u"},
+            headers=viewer_headers,
+        )
+        self.assertEqual(plain_resp.status_code, 200, plain_resp.text)
+        self.assertEqual(plain_resp.json()["data"][0]["phone"], "13812345678")
+        self.assertEqual(plain_resp.json()["data"][0]["email"], "mask_target@example.com")
+
+        # 6) 控件菜单被停用（status=1）时回退为脱敏，测试后恢复正常状态
+        try:
+            self.client.portal.call(lambda: _set_sensitive_perm(enabled=True, menu_status=CommonStatus.DISABLED.value))
+            disabled_resp = self.client.get(
+                "/api/v1/user/list",
+                params={"username": "mask_target_u"},
+                headers=viewer_headers,
+            )
+            self.assertEqual(disabled_resp.status_code, 200, disabled_resp.text)
+            self.assertEqual(disabled_resp.json()["data"][0]["phone"], "138****5678")
+            self.assertEqual(disabled_resp.json()["data"][0]["email"], "m***@example.com")
+        finally:
+            self.client.portal.call(lambda: _set_sensitive_perm(enabled=False, menu_status=CommonStatus.NORMAL.value))
