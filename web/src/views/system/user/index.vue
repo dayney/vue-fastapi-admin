@@ -118,6 +118,8 @@
           v-model:query-items="queryItems"
           :extra-params="extraParams"
           :get-data="userApi.getList"
+          column-storage-key="system-user"
+          :configurable-columns="configurableColumns"
           @selection-change="handleSelectionChange"
         >
           <template #queryBar>
@@ -148,115 +150,174 @@
             />
           </template>
 
-          <el-table-column type="selection" width="48" align="center" />
-          <el-table-column prop="username" :label="t('views.user.username')" min-width="110" show-overflow-tooltip />
-          <el-table-column prop="nickname" :label="t('views.user.nickname')" min-width="110" show-overflow-tooltip>
-            <template #default="{ row }">
-              {{ row.nickname || row.alias || '-' }}
-            </template>
-          </el-table-column>
-          <el-table-column prop="email" :label="t('views.user.email')" min-width="160" show-overflow-tooltip />
-          <el-table-column prop="phone" :label="t('views.user.phone')" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">
-              {{ row.phone || '-' }}
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('views.user.sex')" width="80" align="center">
-            <template #default="{ row }">
-              <DictTag dict-type="system_user_sex" :value="row.sex" />
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('views.user.roles')" min-width="140">
-            <template #default="{ row }">
-              <div class="flex flex-wrap gap-1">
-                <el-tag
-                  v-for="role in row.roles"
-                  :key="role.id"
+          <template #default="{ isColVisible }">
+            <el-table-column type="selection" width="48" align="center" />
+            <el-table-column
+              v-if="isColVisible('username')"
+              prop="username"
+              :label="t('views.user.username')"
+              min-width="110"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              v-if="isColVisible('nickname')"
+              prop="nickname"
+              :label="t('views.user.nickname')"
+              min-width="110"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                {{ row.nickname || row.alias || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('email')"
+              prop="email"
+              :label="t('views.user.email')"
+              min-width="160"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              v-if="isColVisible('phone')"
+              prop="phone"
+              :label="t('views.user.phone')"
+              min-width="120"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                {{ row.phone || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('sex')"
+              :label="t('views.user.sex')"
+              width="80"
+              align="center"
+            >
+              <template #default="{ row }">
+                <DictTag dict-type="system_user_sex" :value="row.sex" />
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('roles')"
+              :label="t('views.user.roles')"
+              min-width="140"
+            >
+              <template #default="{ row }">
+                <div class="flex flex-wrap gap-1">
+                  <el-tag
+                    v-for="role in row.roles"
+                    :key="role.id"
+                    type="primary"
+                    size="small"
+                    effect="light"
+                  >
+                    {{ role.name }}
+                  </el-tag>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('posts')"
+              :label="t('views.user.posts')"
+              min-width="140"
+            >
+              <template #default="{ row }">
+                <div v-if="row.posts?.length" class="flex flex-wrap gap-1">
+                  <el-tag
+                    v-for="post in row.posts"
+                    :key="post.id"
+                    type="info"
+                    size="small"
+                    effect="light"
+                  >
+                    {{ post.name }}
+                  </el-tag>
+                </div>
+                <span v-else class="text-fg-muted">-</span>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('dept')"
+              :label="t('views.user.dept')"
+              min-width="110"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                {{ row.dept?.name || '-' }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('is_superuser')"
+              :label="t('views.user.isSuperuser')"
+              width="95"
+              align="center"
+            >
+              <template #default="{ row }">
+                <el-tag :type="row.is_superuser ? 'warning' : 'info'" size="small">
+                  {{ row.is_superuser ? t('common.yes') : t('common.no') }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('last_login')"
+              :label="t('views.user.lastLogin')"
+              min-width="160"
+              align="center"
+            >
+              <template #default="{ row }">
+                {{ formatDateTime(row.last_login) }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="isColVisible('status')"
+              :label="t('views.user.status')"
+              width="90"
+              align="center"
+            >
+              <template #default="{ row }">
+                <el-switch
+                  :model-value="row.status"
+                  :active-value="0"
+                  :inactive-value="1"
+                  :loading="togglingUserId === row.id"
+                  :disabled="!hasPerm('system:user:update')"
+                  @change="handleToggleStatus(row as UserWithPostsItem)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('common.actions')" width="210" align="center" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  v-if="hasPerm('system:user:update')"
                   type="primary"
-                  size="small"
-                  effect="light"
+                  link
+                  @click="handleOpenEdit(row as UserWithPostsItem)"
                 >
-                  {{ role.name }}
-                </el-tag>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('views.user.posts')" min-width="140">
-            <template #default="{ row }">
-              <div v-if="row.posts?.length" class="flex flex-wrap gap-1">
-                <el-tag
-                  v-for="post in row.posts"
-                  :key="post.id"
-                  type="info"
-                  size="small"
-                  effect="light"
+                  {{ t('common.edit') }}
+                </el-button>
+                <el-popconfirm
+                  v-if="hasPerm('system:user:delete')"
+                  :title="t('common.deleteConfirm')"
+                  @confirm="handleDelete({ user_id: row.id })"
                 >
-                  {{ post.name }}
-                </el-tag>
-              </div>
-              <span v-else class="text-fg-muted">-</span>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('views.user.dept')" min-width="110" show-overflow-tooltip>
-            <template #default="{ row }">
-              {{ row.dept?.name || '-' }}
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('views.user.isSuperuser')" width="95" align="center">
-            <template #default="{ row }">
-              <el-tag :type="row.is_superuser ? 'warning' : 'info'" size="small">
-                {{ row.is_superuser ? t('common.yes') : t('common.no') }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('views.user.lastLogin')" min-width="160" align="center">
-            <template #default="{ row }">
-              {{ formatDateTime(row.last_login) }}
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('views.user.status')" width="90" align="center">
-            <template #default="{ row }">
-              <el-switch
-                :model-value="row.status"
-                :active-value="0"
-                :inactive-value="1"
-                :loading="togglingUserId === row.id"
-                :disabled="!hasPerm('system:user:update')"
-                @change="handleToggleStatus(row as UserWithPostsItem)"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column :label="t('common.actions')" width="210" align="center" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                v-if="hasPerm('system:user:update')"
-                type="primary"
-                link
-                @click="handleOpenEdit(row as UserWithPostsItem)"
-              >
-                {{ t('common.edit') }}
-              </el-button>
-              <el-popconfirm
-                v-if="hasPerm('system:user:delete')"
-                :title="t('common.deleteConfirm')"
-                @confirm="handleDelete({ user_id: row.id })"
-              >
-                <template #reference>
-                  <el-button type="danger" link>
-                    {{ t('common.delete') }}
-                  </el-button>
-                </template>
-              </el-popconfirm>
-              <el-button
-                v-if="!row.is_superuser && hasPerm('system:user:reset_password')"
-                type="warning"
-                link
-                @click="openResetPasswordDialog(row as UserWithPostsItem)"
-              >
-                {{ t('views.user.resetPassword') }}
-              </el-button>
-            </template>
-          </el-table-column>
+                  <template #reference>
+                    <el-button type="danger" link>
+                      {{ t('common.delete') }}
+                    </el-button>
+                  </template>
+                </el-popconfirm>
+                <el-button
+                  v-if="!row.is_superuser && hasPerm('system:user:reset_password')"
+                  type="warning"
+                  link
+                  @click="openResetPasswordDialog(row as UserWithPostsItem)"
+                >
+                  {{ t('views.user.resetPassword') }}
+                </el-button>
+              </template>
+            </el-table-column>
+          </template>
         </CrudTable>
       </div>
     </div>
@@ -548,6 +609,20 @@ const deptOptions = ref<DeptItem[]>([])
 const extraParams = computed(() => ({
   dept_id: selectedDeptId.value,
 }))
+
+const configurableColumns = computed(() => [
+  { key: 'username', label: t('views.user.username') },
+  { key: 'nickname', label: t('views.user.nickname') },
+  { key: 'email', label: t('views.user.email') },
+  { key: 'phone', label: t('views.user.phone') },
+  { key: 'sex', label: t('views.user.sex') },
+  { key: 'roles', label: t('views.user.roles') },
+  { key: 'posts', label: t('views.user.posts') },
+  { key: 'dept', label: t('views.user.dept') },
+  { key: 'is_superuser', label: t('views.user.isSuperuser') },
+  { key: 'last_login', label: t('views.user.lastLogin') },
+  { key: 'status', label: t('views.user.status') },
+])
 
 const {
   modalVisible,

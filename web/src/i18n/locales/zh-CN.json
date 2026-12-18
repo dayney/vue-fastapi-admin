@@ -67,7 +67,11 @@
     "tabCloseLeft": "关闭左侧",
     "tabCloseRight": "关闭右侧",
     "switchLangChinese": "简体中文",
-    "switchLangEnglish": "English"
+    "switchLangEnglish": "English",
+    "newVersionTitle": "发现新版本",
+    "newVersionMessage": "检测到系统已发布新版本，刷新页面即可获取最新功能与修复，是否立即刷新？",
+    "newVersionRefresh": "立即刷新",
+    "newVersionLater": "稍后再说"
   },
   "routes": {
     "workbench": "工作台",
@@ -149,6 +153,11 @@
       "adminTip": "超级管理员仍可正常登录并关闭维护模式",
       "refreshBtn": "刷新页面",
       "backLoginBtn": "返回登录页"
+    },
+    "crudTable": {
+      "columnSettings": "列设置",
+      "columnSettingsTitle": "显示列配置",
+      "resetColumns": "重置"
     }
   },
   "views": {

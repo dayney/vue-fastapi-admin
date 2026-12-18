@@ -85,36 +85,61 @@
             </el-form-item>
 
             <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
-              <el-form-item :label="t('views.site.logo')" prop="logo">
+              <el-form-item
+                v-for="imgField in BRAND_IMAGE_FIELDS"
+                :key="imgField.prop"
+                :label="t(imgField.labelKey)"
+                :prop="imgField.prop"
+              >
                 <div class="flex flex-col gap-1.5">
                   <ImageUpload
-                    :model-value="siteForm.logo"
+                    :model-value="siteForm[imgField.prop]"
                     biz-type="site"
                     :is-public="true"
                     value-mode="url"
                     accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml"
                     :disabled="!canUpdate"
-                    @update:model-value="(val) => (siteForm.logo = typeof val === 'string' ? val : '')"
+                    @update:model-value="(val) => (siteForm[imgField.prop] = typeof val === 'string' ? val : '')"
                   />
-                  <p class="text-caption text-fg-muted">{{ t('views.site.logoTip') }}</p>
-                </div>
-              </el-form-item>
-
-              <el-form-item :label="t('views.site.favicon')" prop="favicon">
-                <div class="flex flex-col gap-1.5">
-                  <ImageUpload
-                    :model-value="siteForm.favicon"
-                    biz-type="site"
-                    :is-public="true"
-                    value-mode="url"
-                    accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml"
-                    :disabled="!canUpdate"
-                    @update:model-value="(val) => (siteForm.favicon = typeof val === 'string' ? val : '')"
-                  />
-                  <p class="text-caption text-fg-muted">{{ t('views.site.faviconTip') }}</p>
+                  <p class="text-caption text-fg-muted">{{ t(imgField.tipKey) }}</p>
                 </div>
               </el-form-item>
             </div>
+
+            <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+              <el-form-item :label="t('views.site.icpNumber')" prop="icpNumber">
+                <el-input
+                  v-model="siteForm.icpNumber"
+                  clearable
+                  :placeholder="t('views.site.icpNumberPlaceholder')"
+                />
+              </el-form-item>
+              <el-form-item :label="t('views.site.policeNumber')" prop="policeNumber">
+                <el-input
+                  v-model="siteForm.policeNumber"
+                  clearable
+                  :placeholder="t('views.site.policeNumberPlaceholder')"
+                />
+              </el-form-item>
+            </div>
+
+            <el-form-item :label="t('views.site.userAgreement')" prop="userAgreement">
+              <el-input
+                v-model="siteForm.userAgreement"
+                type="textarea"
+                :rows="4"
+                :placeholder="t('views.site.userAgreementPlaceholder')"
+              />
+            </el-form-item>
+
+            <el-form-item :label="t('views.site.privacyPolicy')" prop="privacyPolicy">
+              <el-input
+                v-model="siteForm.privacyPolicy"
+                type="textarea"
+                :rows="4"
+                :placeholder="t('views.site.privacyPolicyPlaceholder')"
+              />
+            </el-form-item>
           </template>
 
           <template v-else>
@@ -201,6 +226,19 @@ const SITE_SECTIONS: ReadonlyArray<{
   },
 ]
 
+type ImageFieldKey = 'logo' | 'logoDark' | 'favicon' | 'loginBg'
+
+const BRAND_IMAGE_FIELDS: ReadonlyArray<{
+  prop: ImageFieldKey
+  labelKey: string
+  tipKey: string
+}> = [
+  { prop: 'logo', labelKey: 'views.site.logo', tipKey: 'views.site.logoTip' },
+  { prop: 'logoDark', labelKey: 'views.site.logoDark', tipKey: 'views.site.logoDarkTip' },
+  { prop: 'favicon', labelKey: 'views.site.favicon', tipKey: 'views.site.faviconTip' },
+  { prop: 'loginBg', labelKey: 'views.site.loginBg', tipKey: 'views.site.loginBgTip' },
+]
+
 interface SiteFormModel {
   name: string
   shortName: string
@@ -208,7 +246,13 @@ interface SiteFormModel {
   description: string
   copyright: string
   logo: string
+  logoDark: string
   favicon: string
+  loginBg: string
+  icpNumber: string
+  policeNumber: string
+  userAgreement: string
+  privacyPolicy: string
   watermarkEnabled: boolean
   maintenanceMode: boolean
   announcementBanner: string
@@ -221,7 +265,13 @@ const SITE_KEY_TO_FIELD: Record<string, keyof SiteFormModel> = {
   'site.description': 'description',
   'site.copyright': 'copyright',
   'site.logo': 'logo',
+  'site.logo_dark': 'logoDark',
   'site.favicon': 'favicon',
+  'site.login_bg': 'loginBg',
+  'site.icp_number': 'icpNumber',
+  'site.police_number': 'policeNumber',
+  'site.user_agreement': 'userAgreement',
+  'site.privacy_policy': 'privacyPolicy',
   'site.watermark_enabled': 'watermarkEnabled',
   'site.maintenance_mode': 'maintenanceMode',
   'site.announcement_banner': 'announcementBanner',
@@ -244,7 +294,13 @@ const siteForm = reactive<SiteFormModel>({
   description: '',
   copyright: '',
   logo: '',
+  logoDark: '',
   favicon: '',
+  loginBg: '',
+  icpNumber: '',
+  policeNumber: '',
+  userAgreement: '',
+  privacyPolicy: '',
   watermarkEnabled: false,
   maintenanceMode: false,
   announcementBanner: '',

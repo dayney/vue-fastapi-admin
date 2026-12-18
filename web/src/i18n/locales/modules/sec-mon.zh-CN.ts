@@ -188,6 +188,10 @@ export default {
       passwordMismatch: '两次输入的新密码不一致',
       forceChangePwdSubmit: '确认修改并进入系统',
       forceChangePwdSuccess: '密码修改成功，正在进入系统',
+      userAgreement: '用户协议',
+      privacyPolicy: '隐私政策',
+      agreementDialogTitle: '用户协议',
+      privacyDialogTitle: '隐私政策',
     },
     profile: {
       avatarUploadTip: '支持 JPG/PNG/GIF/WEBP，点击头像上传更新',

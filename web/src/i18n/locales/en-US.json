@@ -67,7 +67,11 @@
     "tabCloseLeft": "Close Left",
     "tabCloseRight": "Close Right",
     "switchLangChinese": "简体中文",
-    "switchLangEnglish": "English"
+    "switchLangEnglish": "English",
+    "newVersionTitle": "New Version Available",
+    "newVersionMessage": "A new version of the application is available. Reload the page to apply the latest updates?",
+    "newVersionRefresh": "Reload Now",
+    "newVersionLater": "Later"
   },
   "routes": {
     "workbench": "Workbench",
@@ -149,6 +153,11 @@
       "adminTip": "Superusers can still sign in to disable maintenance mode",
       "refreshBtn": "Refresh",
       "backLoginBtn": "Back to Sign In"
+    },
+    "crudTable": {
+      "columnSettings": "Columns",
+      "columnSettingsTitle": "Visible Columns",
+      "resetColumns": "Reset"
     }
   },
   "views": {
