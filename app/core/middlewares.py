@@ -45,6 +45,17 @@ def mask_sensitive_fields(value: Any) -> Any:
     return value
 
 
+def _strip_null_bytes(value: Any) -> Any:
+    """递归清理字符串与容器中的 NUL(\\x00) 字符，避免 PostgreSQL JSONB 写入报错。"""
+    if isinstance(value, str):
+        return value.replace("\x00", "")
+    if isinstance(value, dict):
+        return {_strip_null_bytes(k): _strip_null_bytes(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_strip_null_bytes(item) for item in value]
+    return value
+
+
 def _iter_api_routes(routes: Sequence[Any]) -> Iterator[Any]:
     """遍历有效 API 路由，兼容直接挂载的 APIRoute 与 FastAPI 0.168+ 的 _IncludedRouter。"""
     for route in routes:
@@ -155,6 +166,28 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
         self.audit_log_paths = ["/api/v1/auditlog/list"]
         self.max_body_size = 1024 * 1024  # 1MB 响应体大小限制
 
+    @staticmethod
+    async def _extract_form_args(request: Request) -> dict[str, Any]:
+        """提取表单与上传文件字段（文件字段仅记录 filename，且先缓存请求体防止下游流被消费）。"""
+        form_args: dict[str, Any] = {}
+        try:
+            # BaseHTTPMiddleware 下必须先通过 request.body() 缓存请求体，
+            # 否则 request.form() 消费流后下游路由会收到空请求体
+            await request.body()
+            body = await request.form()
+        except Exception:
+            return form_args
+
+        try:
+            for key in dict.fromkeys(k for k, _ in body.multi_items()):
+                values = body.getlist(key)
+                parsed = [item.filename if hasattr(item, "filename") else item for item in values]
+                form_args[key] = parsed[0] if len(parsed) == 1 else parsed
+        finally:
+            await body.close()
+
+        return form_args
+
     async def get_request_args(self, request: Request) -> dict[str, Any]:
         """提取并脱敏请求查询参数与请求体参数。"""
         args: dict[str, Any] = {}
@@ -162,27 +195,37 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
             args[key] = value
 
         if request.method in ["POST", "PUT", "PATCH"]:
-            try:
-                body = await request.json()
-                if isinstance(body, dict):
-                    args.update(body)
-            except json.JSONDecodeError:
+            # ⚠️ [Bug Fix] 原逻辑对所有 POST/PUT/PATCH 请求直接调用 request.json() 且仅捕获 JSONDecodeError，
+            # 导致上传含非 UTF-8 字节的二进制 multipart/form-data 时抛出 UnicodeDecodeError 引发 500。
+            # 原因：json.loads(bytes) 在遇到非 UTF-8 字节（如 PNG/JPEG/XLSX）时会抛出 UnicodeDecodeError。
+            # 修复：按 Content-Type 分流表单与 JSON 请求，并将 JSON 解析兜底扩展至
+            # (json.JSONDecodeError, UnicodeDecodeError, ValueError)。
+            content_type = request.headers.get("content-type", "").lower()
+            if "multipart/form-data" in content_type or "application/x-www-form-urlencoded" in content_type:
+                args.update(await self._extract_form_args(request))
+            else:
                 try:
-                    body = await request.form()
-                    for k, v in body.items():
-                        if hasattr(v, "filename"):  # 文件上传行为
-                            args[k] = v.filename
-                        elif isinstance(v, list) and v and hasattr(v[0], "filename"):
-                            args[k] = [file.filename for file in v]
-                        else:
-                            args[k] = v
-                except Exception:
-                    pass
+                    body = await request.json()
+                    if isinstance(body, dict):
+                        args.update(body)
+                except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                    args.update(await self._extract_form_args(request))
 
-        return mask_sensitive_fields(args)
+        return _strip_null_bytes(mask_sensitive_fields(args))
 
     async def get_response_body(self, request: Request, response: Response) -> Any:
         """读取响应体内容并解析为可写入 JSONB 的数据结构。"""
+        # ⚠️ [Bug Fix] 原逻辑在下载 FileResponse / StreamingResponse 时会遍历 body_iterator 并按 UTF-8 解码入库。
+        # 原因：既会全量缓冲二进制流响应，又会将含 \x00 的字节写入 PostgreSQL JSONB 触发 \u0000 DataError。
+        # 修复：在读取 body / body_iterator 前检查 Content-Disposition 与 Content-Type，附件或非 JSON/文本响应直接跳过。
+        content_disposition = response.headers.get("content-disposition", "").lower()
+        content_type = response.headers.get("content-type", "").lower()
+        is_text_or_json = (
+            "application/json" in content_type or "+json" in content_type or content_type.startswith("text/")
+        )
+        if "attachment" in content_disposition or (bool(content_type) and not is_text_or_json):
+            return {"code": 0, "msg": f"Binary response skipped ({content_type or 'attachment'})", "data": None}
+
         content_length = response.headers.get("content-length")
         if content_length and int(content_length) > self.max_body_size:
             return {"code": 0, "msg": "Response too large to log", "data": None}
@@ -216,21 +259,22 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
 
     def lenient_json(self, v: Any) -> Any:
         """宽松解析 JSON 字符串或字节串，确保返回值可安全存入 JSONB 列。"""
+        # ⚠️ [Bug Fix] 原逻辑未清理 NUL(\x00) 字节，导致含 \x00 或 \u0000 的内容写入 PostgreSQL JSONB 时报错。
+        # 原因：PostgreSQL JSONB 不支持包含 \u0000 的字符串值。
+        # 修复：在解析前与返回前统一清理 \x00 字符。
         if isinstance(v, bytes):
             if not v:
                 return None
-            try:
-                return json.loads(v)
-            except (ValueError, TypeError):
-                return v.decode("utf-8", errors="replace")
+            v = v.decode("utf-8", errors="replace")
         if isinstance(v, str):
+            v = v.replace("\x00", "")
             if not v:
                 return None
             try:
-                return json.loads(v)
+                return _strip_null_bytes(json.loads(v))
             except (ValueError, TypeError):
                 return v
-        return v
+        return _strip_null_bytes(v)
 
     async def _async_iter(self, items: list[bytes]) -> AsyncGenerator[bytes, None]:
         for item in items:
