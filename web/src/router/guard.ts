@@ -1,5 +1,7 @@
 import type { Router } from 'vue-router'
 import { resolveRouteTitle } from '@/i18n'
+import { useDictStore } from '@/stores/dict'
+import { useSiteStore } from '@/stores/site'
 import { getToken } from '@/utils/auth'
 import { feedback } from '@/utils/feedback'
 
@@ -23,6 +25,11 @@ function createPageLoadingGuard(router: Router): void {
 
 function createAuthGuard(router: Router): void {
   router.beforeEach((to) => {
+    const siteStore = useSiteStore()
+    if (!siteStore.loaded) {
+      void siteStore.loadPublicSiteConfig().catch(() => undefined)
+    }
+
     const token = getToken()
     if (!token) {
       if (WHITE_LIST.has(to.path)) {
@@ -34,6 +41,11 @@ function createAuthGuard(router: Router): void {
       }
     }
 
+    const dictStore = useDictStore()
+    if (!dictStore.loaded) {
+      void dictStore.loadAllDicts().catch(() => undefined)
+    }
+
     if (to.path === '/login') {
       return { path: '/' }
     }
@@ -42,9 +54,11 @@ function createAuthGuard(router: Router): void {
 }
 
 function createPageTitleGuard(router: Router): void {
-  const baseTitle = import.meta.env.VITE_TITLE || 'Vue FastAPI Admin'
+  const fallbackBaseTitle = import.meta.env.VITE_TITLE || 'Vue FastAPI Admin'
   router.afterEach((to) => {
     if (typeof document === 'undefined') return
+    const siteStore = useSiteStore()
+    const baseTitle = siteStore.siteConfig.name || fallbackBaseTitle
     const pageTitle = resolveRouteTitle(to.meta, to.path)
     document.title = pageTitle ? `${pageTitle} | ${baseTitle}` : baseTitle
   })

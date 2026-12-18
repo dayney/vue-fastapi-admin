@@ -1,7 +1,8 @@
 <template>
   <PageContainer :title="t('views.profile.title')">
     <div class="rounded-xl border border-default bg-surface p-6 shadow-card">
-      <el-tabs v-model="activeTab">
+      <el-tabs v-model="activeTab" @tab-change="handleTabChange">
+        <!-- 基本资料 -->
         <el-tab-pane :label="t('views.profile.basicTab')" name="basic">
           <el-form
             ref="infoFormRef"
@@ -11,9 +12,34 @@
             class="mt-4 max-w-lg"
           >
             <el-form-item :label="t('views.profile.avatar')">
-              <el-avatar :size="72" :src="infoForm.avatar">
-                {{ infoForm.username.slice(0, 1).toUpperCase() }}
-              </el-avatar>
+              <div class="flex items-center gap-4">
+                <el-upload
+                  action="#"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  :show-file-list="false"
+                  :disabled="avatarUploading"
+                  :before-upload="handleBeforeAvatarUpload"
+                  :http-request="handleAvatarUpload"
+                >
+                  <div class="group relative inline-flex cursor-pointer items-center justify-center">
+                    <el-avatar :size="72" :src="infoForm.avatar">
+                      {{ infoForm.username.slice(0, 1).toUpperCase() }}
+                    </el-avatar>
+                    <div
+                      class="absolute inset-0 flex items-center justify-center rounded-full bg-canvas/70 opacity-0 transition-opacity group-hover:opacity-100"
+                    >
+                      <AppIcon
+                        :icon="avatarUploading ? 'svg-spinners:ring-resize' : 'material-symbols:photo-camera-outline'"
+                        size="md"
+                        class="text-fg"
+                      />
+                    </div>
+                  </div>
+                </el-upload>
+                <span class="text-caption text-fg-muted">
+                  {{ avatarUploading ? t('views.profile.avatarUploading') : t('views.profile.avatarUploadTip') }}
+                </span>
+              </div>
             </el-form-item>
 
             <el-form-item :label="t('views.profile.username')" prop="username">
@@ -40,6 +66,7 @@
           </el-form>
         </el-tab-pane>
 
+        <!-- 修改密码 -->
         <el-tab-pane :label="t('views.profile.passwordTab')" name="password">
           <el-form
             ref="passwordFormRef"
@@ -84,33 +111,179 @@
             </el-form-item>
           </el-form>
         </el-tab-pane>
+
+        <!-- 我的登录记录 -->
+        <el-tab-pane :label="t('views.profile.loginLogsTab')" name="loginLogs">
+          <div class="mt-2">
+            <CrudTable
+              ref="loginLogTableRef"
+              :get-data="authApi.getMyLoginLogs"
+            >
+              <el-table-column prop="log_type" :label="t('views.profile.logType')" width="110" align="center">
+                <template #default="{ row }">
+                  <DictTag dict-type="system_login_type" :value="row.log_type" />
+                </template>
+              </el-table-column>
+              <el-table-column prop="result" :label="t('views.profile.loginResult')" width="120" align="center">
+                <template #default="{ row }">
+                  <DictTag dict-type="system_login_result" :value="row.result" />
+                </template>
+              </el-table-column>
+              <el-table-column prop="fail_reason" :label="t('views.profile.failReason')" min-width="150" show-overflow-tooltip>
+                <template #default="{ row }">
+                  {{ row.fail_reason || '-' }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="user_ip" :label="t('views.profile.ip')" min-width="130" show-overflow-tooltip />
+              <el-table-column prop="user_agent" :label="t('views.profile.userAgent')" min-width="200" show-overflow-tooltip />
+              <el-table-column prop="created_at" :label="t('views.profile.createdAt')" min-width="165" align="center">
+                <template #default="{ row }">
+                  {{ formatDateTime(row.created_at) }}
+                </template>
+              </el-table-column>
+            </CrudTable>
+          </div>
+        </el-tab-pane>
+
+        <!-- 我的在线设备 -->
+        <el-tab-pane :label="t('views.profile.devicesTab')" name="devices">
+          <div class="mt-2">
+            <div class="mb-3 flex justify-end">
+              <el-button size="small" :loading="sessionsLoading" @click="loadMySessions">
+                <AppIcon icon="material-symbols:refresh" size="xs" class="mr-1" />
+                {{ t('common.refresh') }}
+              </el-button>
+            </div>
+            <el-table v-loading="sessionsLoading" :data="mySessions" stripe class="w-full">
+              <el-table-column prop="ip" :label="t('views.profile.ip')" min-width="135">
+                <template #default="{ row }">
+                  <div class="flex items-center gap-2">
+                    <span>{{ row.ip || '-' }}</span>
+                    <el-tag v-if="row.is_current" type="success" size="small" effect="light">
+                      {{ t('views.profile.currentDeviceTag') }}
+                    </el-tag>
+                  </div>
+                </template>
+              </el-table-column>
+              <el-table-column prop="user_agent" :label="t('views.profile.userAgent')" min-width="220" show-overflow-tooltip />
+              <el-table-column prop="created_at" :label="t('views.profile.createdAt')" min-width="165" align="center">
+                <template #default="{ row }">
+                  {{ formatDateTime(row.created_at) }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="last_active_at" :label="t('views.profile.lastActiveAt')" min-width="165" align="center">
+                <template #default="{ row }">
+                  {{ formatDateTime(row.last_active_at) }}
+                </template>
+              </el-table-column>
+              <el-table-column prop="expires_at" :label="t('views.profile.expiresAt')" min-width="165" align="center">
+                <template #default="{ row }">
+                  {{ formatDateTime(row.expires_at) }}
+                </template>
+              </el-table-column>
+              <el-table-column :label="t('common.actions')" width="110" align="center" fixed="right">
+                <template #default="{ row }">
+                  <el-popconfirm
+                    v-if="!row.is_current"
+                    :title="t('views.profile.kickDeviceConfirm')"
+                    @confirm="handleKickDevice(row.session_id)"
+                  >
+                    <template #reference>
+                      <el-button type="danger" link :loading="kickingSessionId === row.session_id">
+                        {{ t('views.profile.kickDeviceBtn') }}
+                      </el-button>
+                    </template>
+                  </el-popconfirm>
+                  <span v-else class="text-caption text-fg-muted">
+                    {{ t('views.profile.currentDeviceTag') }}
+                  </span>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
+        </el-tab-pane>
+
+        <!-- 个人偏好 -->
+        <el-tab-pane :label="t('views.profile.preferencesTab')" name="preferences">
+          <el-form label-width="120px" class="mt-4 max-w-lg">
+            <el-form-item :label="t('views.profile.languageLabel')">
+              <el-select v-model="prefForm.locale" class="w-full">
+                <el-option
+                  v-for="item in LOCALE_OPTIONS"
+                  :key="item.value"
+                  :label="t(item.labelKey)"
+                  :value="item.value"
+                />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item :label="t('views.profile.darkModeLabel')">
+              <div class="flex flex-col gap-1">
+                <el-switch
+                  :model-value="prefForm.dark"
+                  @change="(val) => (prefForm.dark = Boolean(val))"
+                />
+                <span class="text-caption text-fg-muted">{{ t('views.profile.darkModeDesc') }}</span>
+              </div>
+            </el-form-item>
+
+            <el-form-item>
+              <el-button type="primary" :loading="prefLoading" @click="handleSavePreferences">
+                {{ t('views.profile.savePreferencesBtn') }}
+              </el-button>
+            </el-form-item>
+          </el-form>
+        </el-tab-pane>
       </el-tabs>
     </div>
   </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
-import type { FormInstance, FormRules } from 'element-plus'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ElLoading, type FormInstance, type FormRules, type UploadRawFile, type UploadRequestOptions } from 'element-plus'
 import { useI18n } from 'vue-i18n'
-import { authApi, userApi } from '@/api'
+import { userApi } from '@/api'
+import { authApi, type MyLoginLogItem, type MySessionItem } from '@/api/auth'
+import CrudTable from '@/components/crud/CrudTable.vue'
+import DictTag from '@/components/dict/DictTag.vue'
+import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
-import { useUserStore } from '@/stores'
+import { LOCALE_OPTIONS, normalizeLocale, type SupportedLocale } from '@/i18n'
+import { useAppStore, useUserStore } from '@/stores'
+import type { CrudTableExpose } from '@/types/crud'
 import { feedback } from '@/utils/feedback'
+import { formatDateTime } from '@/utils/format'
 
 defineOptions({ name: 'Profile' })
 
+const vLoading = ElLoading.directive
+
+const ALLOWED_AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024
+
 const { t } = useI18n()
+const appStore = useAppStore()
 const userStore = useUserStore()
 const activeTab = ref<string | number>('basic')
 
 const infoFormRef = ref<FormInstance | null>(null)
 const infoLoading = ref(false)
+const avatarUploading = ref(false)
 const infoForm = reactive({
   avatar: userStore.avatar,
   username: userStore.name,
   email: userStore.email,
 })
+
+watch(
+  () => [userStore.avatar, userStore.name, userStore.email] as const,
+  ([avatar, username, email]) => {
+    infoForm.avatar = avatar
+    infoForm.username = username
+    infoForm.email = email
+  },
+)
 
 const EMAIL_RE = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
 
@@ -131,6 +304,36 @@ const infoRules = computed<FormRules>(() => ({
   ],
 }))
 
+function handleBeforeAvatarUpload(rawFile: UploadRawFile): boolean {
+  if (!ALLOWED_AVATAR_TYPES.has(rawFile.type)) {
+    feedback.message.error(t('views.profile.avatarTypeError'))
+    return false
+  }
+  if (rawFile.size > MAX_AVATAR_BYTES) {
+    feedback.message.error(t('views.profile.avatarSizeError'))
+    return false
+  }
+  return true
+}
+
+async function handleAvatarUpload(options: UploadRequestOptions): Promise<void> {
+  avatarUploading.value = true
+  try {
+    const res = await authApi.uploadAvatar(options.file)
+    infoForm.avatar = res.data.url
+    userStore.setUserInfo({
+      avatar: res.data.url,
+      avatar_file_id: res.data.file_id,
+    })
+    feedback.message.success(res.msg || t('views.profile.avatarUploadSuccess'))
+    options.onSuccess(res)
+  } catch (err) {
+    options.onError(err as never)
+  } finally {
+    avatarUploading.value = false
+  }
+}
+
 async function handleUpdateProfile(): Promise<void> {
   const formEl = infoFormRef.value
   if (!formEl) return
@@ -140,16 +343,16 @@ async function handleUpdateProfile(): Promise<void> {
     .catch(() => false)
   if (!valid || !userStore.userId) return
 
-  // ⚠️ [Bug Fix] 原逻辑在 validate 之前设置 isLoading = true，校验失败时直接 return 导致永久 loading
-  // 原因：loading 开关与校验逻辑顺序倒置，且缺少 finally 兜底
-  // 修复：先完成表单校验，再进入 try...finally 控制 loading 生命周期
+  // ⚠️ [Bug Fix] 原逻辑在 validate 之前设置 isLoading = true，校验失败时直接 return 导致永久 loading；并修复遗留 is_active -> status 字段对齐
+  // 原因：后端 UserUpdate 接口使用 status(0正常 1停用)，旧版 is_active 已废弃
+  // 修复：先完成表单校验，使用 status: userStore.status 提交并在 finally 释放 loading
   infoLoading.value = true
   try {
     const res = await userApi.update({
       id: userStore.userId,
       username: infoForm.username.trim(),
       email: infoForm.email.trim(),
-      is_active: userStore.isActive,
+      status: userStore.status,
       is_superuser: userStore.isSuperUser,
       role_ids: userStore.roles.map((role) => role.id),
     })
@@ -213,4 +416,82 @@ async function handleUpdatePassword(): Promise<void> {
     passwordLoading.value = false
   }
 }
+
+const loginLogTableRef = ref<CrudTableExpose<MyLoginLogItem> | null>(null)
+const loginLogsLoaded = ref(false)
+
+const sessionsLoading = ref(false)
+const mySessions = ref<MySessionItem[]>([])
+const kickingSessionId = ref('')
+
+async function loadMySessions(): Promise<void> {
+  sessionsLoading.value = true
+  try {
+    const res = await authApi.getMySessions()
+    mySessions.value = res.data
+  } finally {
+    sessionsLoading.value = false
+  }
+}
+
+async function handleKickDevice(sessionId: string): Promise<void> {
+  kickingSessionId.value = sessionId
+  try {
+    const res = await authApi.kickMySession({ session_id: sessionId })
+    feedback.message.success(res.msg || t('views.profile.kickDeviceSuccess'))
+    await loadMySessions()
+  } finally {
+    kickingSessionId.value = ''
+  }
+}
+
+const prefLoading = ref(false)
+const prefForm = reactive<{ locale: SupportedLocale; dark: boolean }>({
+  locale: appStore.locale,
+  dark: appStore.isDark,
+})
+
+function syncPrefsFromUser(): void {
+  const prefs = userStore.userInfo.preferences
+  if (prefs && typeof prefs === 'object') {
+    if (typeof prefs.locale === 'string') {
+      prefForm.locale = normalizeLocale(prefs.locale)
+    }
+    if (typeof prefs.dark === 'boolean') {
+      prefForm.dark = prefs.dark
+    }
+  }
+}
+
+async function handleSavePreferences(): Promise<void> {
+  prefLoading.value = true
+  try {
+    const payload = {
+      locale: prefForm.locale,
+      dark: prefForm.dark,
+    }
+    const res = await authApi.savePreferences(payload)
+    appStore.setLocale(prefForm.locale)
+    appStore.setDark(prefForm.dark)
+    userStore.setUserInfo({ preferences: res.data })
+    feedback.message.success(t('views.profile.preferencesSaveSuccess'))
+  } finally {
+    prefLoading.value = false
+  }
+}
+
+function handleTabChange(tabName: string | number): void {
+  if (tabName === 'loginLogs' && !loginLogsLoaded.value) {
+    loginLogsLoaded.value = true
+    void loginLogTableRef.value?.handleSearch()
+  } else if (tabName === 'devices') {
+    void loadMySessions()
+  } else if (tabName === 'preferences') {
+    syncPrefsFromUser()
+  }
+}
+
+onMounted(() => {
+  syncPrefsFromUser()
+})
 </script>
