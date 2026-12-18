@@ -28,8 +28,23 @@
       </template>
 
       <el-table-column prop="name" :label="t('views.dept.deptName')" min-width="200" />
-      <el-table-column prop="desc" :label="t('views.dept.desc')" min-width="220" show-overflow-tooltip />
-      <el-table-column prop="order" :label="t('views.dept.order')" width="90" align="center" />
+      <el-table-column prop="phone" :label="t('views.dept.phone')" min-width="130" show-overflow-tooltip>
+        <template #default="{ row }">
+          {{ row.phone || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="email" :label="t('views.dept.email')" min-width="160" show-overflow-tooltip>
+        <template #default="{ row }">
+          {{ row.email || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="desc" :label="t('views.dept.desc')" min-width="200" show-overflow-tooltip />
+      <el-table-column prop="sort" :label="t('views.dept.sort')" width="90" align="center" />
+      <el-table-column :label="t('views.dept.status')" width="95" align="center">
+        <template #default="{ row }">
+          <DictTag dict-type="common_status" :value="row.status" />
+        </template>
+      </el-table-column>
       <el-table-column :label="t('common.actions')" width="150" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
@@ -78,6 +93,12 @@
         <el-form-item :label="t('views.dept.deptName')" prop="name">
           <el-input v-model="modalForm.name" clearable :placeholder="t('views.dept.deptNamePlaceholder')" />
         </el-form-item>
+        <el-form-item :label="t('views.dept.phone')" prop="phone">
+          <el-input v-model="modalForm.phone" clearable :placeholder="t('views.dept.phonePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="t('views.dept.email')" prop="email">
+          <el-input v-model="modalForm.email" clearable :placeholder="t('views.dept.emailPlaceholder')" />
+        </el-form-item>
         <el-form-item :label="t('views.dept.desc')" prop="desc">
           <el-input
             v-model="modalForm.desc"
@@ -86,13 +107,18 @@
             :placeholder="t('views.dept.descPlaceholder')"
           />
         </el-form-item>
-        <el-form-item :label="t('views.dept.order')" prop="order">
-          <el-input-number
-            :model-value="modalForm.order"
-            :min="0"
-            @change="(val: number | undefined) => (modalForm.order = val ?? 0)"
-          />
-        </el-form-item>
+        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <el-form-item :label="t('views.dept.sort')" prop="sort">
+            <el-input-number
+              :model-value="modalForm.sort"
+              :min="0"
+              @change="(val: number | undefined) => (modalForm.sort = val ?? 0)"
+            />
+          </el-form-item>
+          <el-form-item :label="t('views.dept.status')" prop="status">
+            <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
+          </el-form-item>
+        </div>
       </el-form>
     </CrudDialog>
   </PageContainer>
@@ -105,6 +131,8 @@ import { useI18n } from 'vue-i18n'
 import { deptApi } from '@/api'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
+import DictRadio from '@/components/dict/DictRadio.vue'
+import DictTag from '@/components/dict/DictTag.vue'
 import AppTreeSelect from '@/components/form/AppTreeSelect.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
@@ -113,10 +141,8 @@ import { usePermission } from '@/composables/usePermission'
 import { useUserStore } from '@/stores'
 import type { CrudTableExpose } from '@/types/crud'
 import type {
-  DeptCreatePayload,
   DeptItem,
   DeptQuery,
-  DeptUpdatePayload,
 } from '@/types/system'
 
 defineOptions({ name: '部门管理' })
@@ -132,9 +158,14 @@ interface DeptFormModel {
   id?: number
   name: string
   desc: string
-  order: number
+  sort: number
   parent_id: number
+  phone: string
+  email: string
+  status: number
 }
+
+const EMAIL_RE = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
 
 const { t } = useI18n()
 const { hasPerm } = usePermission()
@@ -154,16 +185,38 @@ const {
   handleEdit,
   handleSave,
   handleDelete: rawHandleDelete,
-} = useCrud<DeptFormModel, DeptCreatePayload, DeptUpdatePayload, { dept_id: number }>({
+} = useCrud<DeptFormModel, DeptFormModel, DeptFormModel, { dept_id: number }>({
   name: () => t('views.dept.entityName'),
   initForm: () => ({
     name: '',
     desc: '',
-    order: 0,
+    sort: 0,
     parent_id: 0,
+    phone: '',
+    email: '',
+    status: 0,
   }),
-  doCreate: deptApi.create,
-  doUpdate: deptApi.update,
+  doCreate: (form) =>
+    deptApi.create({
+      name: form.name.trim(),
+      desc: form.desc,
+      sort: form.sort,
+      parent_id: form.parent_id,
+      phone: form.phone.trim() || null,
+      email: form.email.trim() || null,
+      status: form.status,
+    }),
+  doUpdate: (form) =>
+    deptApi.update({
+      id: form.id!,
+      name: form.name.trim(),
+      desc: form.desc,
+      sort: form.sort,
+      parent_id: form.parent_id,
+      phone: form.phone.trim() || null,
+      email: form.email.trim() || null,
+      status: form.status,
+    }),
   doDelete: deptApi.delete,
   refresh: () => tableRef.value?.handleSearch(),
 })
@@ -196,6 +249,18 @@ const isParentDeptDisabled = computed(
 const formRules = computed<FormRules>(() => ({
   parent_id: [{ required: true, message: t('views.dept.parentDeptRequired'), trigger: 'change' }],
   name: [{ required: true, message: t('views.dept.deptNameRequired'), trigger: 'blur' }],
+  email: [
+    {
+      trigger: 'blur',
+      validator: (_rule, value: string, callback) => {
+        if (value && !EMAIL_RE.test(value)) {
+          callback(new Error(t('views.dept.emailInvalid')))
+          return
+        }
+        callback()
+      },
+    },
+  ],
 }))
 
 async function loadDeptTree(): Promise<void> {

@@ -8,12 +8,90 @@ import { lStorage } from '@/utils/storage'
 
 export type SupportedLocale = 'zh-CN' | 'en-US'
 
+export type LocaleMessageTree = Record<string, unknown>
+
+interface LocaleModuleExport {
+  default?: LocaleMessageTree
+}
+
 export const DEFAULT_LOCALE: SupportedLocale = 'zh-CN'
 
 export const LOCALE_OPTIONS: ReadonlyArray<{ value: SupportedLocale; labelKey: string }> = [
   { value: 'zh-CN', labelKey: 'layout.switchLangChinese' },
   { value: 'en-US', labelKey: 'layout.switchLangEnglish' },
 ]
+
+function isPlainObject(value: unknown): value is LocaleMessageTree {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function unwrapModuleExport(mod: LocaleModuleExport | LocaleMessageTree | undefined): LocaleMessageTree {
+  if (!mod) return {}
+  if ('default' in mod && isPlainObject(mod.default)) {
+    return mod.default
+  }
+  return isPlainObject(mod) ? mod : {}
+}
+
+/**
+ * 递归深度合并多语言消息树，同命名空间子模块可独立拆分而不互相覆盖
+ */
+export function deepMergeMessages(target: LocaleMessageTree, source: LocaleMessageTree): LocaleMessageTree {
+  const result: LocaleMessageTree = { ...target }
+  for (const [key, value] of Object.entries(source)) {
+    const existing = result[key]
+    if (isPlainObject(existing) && isPlainObject(value)) {
+      result[key] = deepMergeMessages(existing, value)
+    } else {
+      result[key] = value
+    }
+  }
+  return result
+}
+
+const zhCNModuleFiles = import.meta.glob<LocaleModuleExport>('./locales/modules/*.zh-CN.ts', {
+  eager: true,
+})
+const enUSModuleFiles = import.meta.glob<LocaleModuleExport>('./locales/modules/*.en-US.ts', {
+  eager: true,
+})
+
+export function buildLocaleMessages(
+  base: LocaleMessageTree,
+  moduleFiles: Record<string, LocaleModuleExport | LocaleMessageTree>,
+): LocaleMessageTree {
+  let merged: LocaleMessageTree = { ...base }
+  for (const path of Object.keys(moduleFiles).sort()) {
+    merged = deepMergeMessages(merged, unwrapModuleExport(moduleFiles[path]))
+  }
+  return merged
+}
+
+export function getLocaleModuleMaps(): {
+  zhCN: Record<string, LocaleMessageTree>
+  enUS: Record<string, LocaleMessageTree>
+} {
+  const normalizeModules = (
+    rawMap: Record<string, LocaleModuleExport>,
+    suffix: string,
+  ): Record<string, LocaleMessageTree> => {
+    const res: Record<string, LocaleMessageTree> = {}
+    for (const path of Object.keys(rawMap).sort()) {
+      const filename = path.split('/').pop() ?? path
+      const moduleKey = filename.endsWith(suffix) ? filename.slice(0, -suffix.length) : filename
+      res[moduleKey] = unwrapModuleExport(rawMap[path])
+    }
+    return res
+  }
+
+  return {
+    zhCN: normalizeModules(zhCNModuleFiles, '.zh-CN.ts'),
+    enUS: normalizeModules(enUSModuleFiles, '.en-US.ts'),
+  }
+}
+
+export const mergedZhCNMessages = buildLocaleMessages(zhCNMessages, zhCNModuleFiles)
+export const mergedEnUSMessages = buildLocaleMessages(enUSMessages, enUSModuleFiles)
 
 /**
  * 归一化并兼容迁移旧版本语言标识（'cn' -> 'zh-CN', 'en' -> 'en-US'）
@@ -39,8 +117,8 @@ export const i18n = createI18n({
   locale: initialLocale,
   fallbackLocale: DEFAULT_LOCALE,
   messages: {
-    'zh-CN': zhCNMessages,
-    'en-US': enUSMessages,
+    'zh-CN': mergedZhCNMessages as typeof zhCNMessages,
+    'en-US': mergedEnUSMessages as typeof enUSMessages,
   },
 })
 
@@ -57,16 +135,42 @@ const MENU_TITLE_KEY_MAP: Record<string, string> = {
   '/system': 'routes.system',
   '/system/user': 'routes.user',
   user: 'routes.user',
+  '/system/dept': 'routes.dept',
+  dept: 'routes.dept',
+  '/system/post': 'routes.post',
+  post: 'routes.post',
   '/system/role': 'routes.role',
   role: 'routes.role',
   '/system/menu': 'routes.menu',
   menu: 'routes.menu',
   '/system/api': 'routes.api',
   api: 'routes.api',
-  '/system/dept': 'routes.dept',
-  dept: 'routes.dept',
+  '/system/dict': 'routes.dict',
+  dict: 'routes.dict',
+  '/system/config': 'routes.config',
+  config: 'routes.config',
+  '/system/site': 'routes.site',
+  site: 'routes.site',
+  '/system/file': 'routes.file',
+  file: 'routes.file',
+  '/system/notice': 'routes.notice',
+  notice: 'routes.notice',
+  '/system/job': 'routes.job',
+  job: 'routes.job',
+  '/system/backup': 'routes.backup',
+  backup: 'routes.backup',
+  '/system/online': 'routes.online',
+  online: 'routes.online',
+  '/system/monitor': 'routes.monitor',
+  monitor: 'routes.monitor',
+  '/system/loginlog': 'routes.loginlog',
+  loginlog: 'routes.loginlog',
+  '/system/operatelog': 'routes.operatelog',
+  operatelog: 'routes.operatelog',
   '/system/auditlog': 'routes.auditlog',
   auditlog: 'routes.auditlog',
+  '/system/errorlog': 'routes.errorlog',
+  errorlog: 'routes.errorlog',
   '/top-menu': 'routes.topMenu',
 }
 

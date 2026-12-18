@@ -9,6 +9,7 @@ export const useAppStore = defineStore('app', () => {
   const reloadFlag = ref(true)
   const collapsed = ref(false)
   const fullScreen = ref(true)
+  const globalSearchVisible = ref(false)
   const aliveKeys = ref<Record<string, number>>({})
   const isDark = useDark()
   const locale = ref<SupportedLocale>(normalizeLocale(lStorage.get<string>('locale')))
@@ -51,6 +52,10 @@ export const useAppStore = defineStore('app', () => {
     fullScreen.value = val
   }
 
+  function setGlobalSearchVisible(val: boolean): void {
+    globalSearchVisible.value = val
+  }
+
   function setAliveKeys(key: string, val: number): void {
     aliveKeys.value[key] = val
   }
@@ -73,6 +78,7 @@ export const useAppStore = defineStore('app', () => {
     reloadFlag,
     collapsed,
     fullScreen,
+    globalSearchVisible,
     aliveKeys,
     isDark,
     locale,
@@ -81,6 +87,7 @@ export const useAppStore = defineStore('app', () => {
     switchCollapsed,
     setCollapsed,
     setFullScreen,
+    setGlobalSearchVisible,
     setAliveKeys,
     setDark,
     toggleDark,

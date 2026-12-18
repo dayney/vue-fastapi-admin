@@ -64,20 +64,48 @@
             <el-input
               v-model="queryItems.username"
               clearable
-              class="w-48!"
+              class="w-40!"
               :placeholder="t('views.user.usernamePlaceholder')"
             />
             <el-input
               v-model="queryItems.email"
               clearable
-              class="w-48!"
+              class="w-44!"
               :placeholder="t('views.user.emailPlaceholder')"
+            />
+            <el-input
+              v-model="queryItems.phone"
+              clearable
+              class="w-36!"
+              :placeholder="t('views.user.phonePlaceholder')"
+            />
+            <DictSelect
+              v-model="queryItems.status"
+              dict-type="common_status"
+              value-type="number"
+              class="w-32!"
+              :placeholder="t('views.user.statusPlaceholder')"
             />
           </template>
 
           <el-table-column prop="username" :label="t('views.user.username')" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="nickname" :label="t('views.user.nickname')" min-width="110" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ row.nickname || row.alias || '-' }}
+            </template>
+          </el-table-column>
           <el-table-column prop="email" :label="t('views.user.email')" min-width="160" show-overflow-tooltip />
-          <el-table-column :label="t('views.user.roles')" min-width="150">
+          <el-table-column prop="phone" :label="t('views.user.phone')" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ row.phone || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('views.user.sex')" width="80" align="center">
+            <template #default="{ row }">
+              <DictTag dict-type="system_user_sex" :value="row.sex" />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('views.user.roles')" min-width="140">
             <template #default="{ row }">
               <div class="flex flex-wrap gap-1">
                 <el-tag
@@ -109,15 +137,15 @@
               {{ formatDateTime(row.last_login) }}
             </template>
           </el-table-column>
-          <el-table-column :label="t('views.user.disabled')" width="85" align="center">
+          <el-table-column :label="t('views.user.status')" width="90" align="center">
             <template #default="{ row }">
               <el-switch
-                :model-value="row.is_active"
-                :active-value="false"
-                :inactive-value="true"
+                :model-value="row.status"
+                :active-value="0"
+                :inactive-value="1"
                 :loading="togglingUserId === row.id"
                 :disabled="!hasPerm('system:user:update')"
-                @change="handleToggleDisable(row as UserItem)"
+                @change="handleToggleStatus(row as UserItem)"
               />
             </template>
           </el-table-column>
@@ -145,7 +173,7 @@
               <el-popconfirm
                 v-if="!row.is_superuser && hasPerm('system:user:reset_password')"
                 :title="t('views.user.resetPasswordConfirm')"
-                @confirm="handleResetPassword(row.id)"
+                @confirm="handleResetPassword(row as UserItem)"
               >
                 <template #reference>
                   <el-button type="warning" link>
@@ -163,6 +191,7 @@
       v-model:visible="modalVisible"
       :title="modalTitle"
       :loading="modalLoading"
+      width="620px"
       @save="handleSave()"
     >
       <el-form
@@ -171,30 +200,60 @@
         :rules="formRules"
         label-width="105px"
       >
-        <el-form-item :label="t('views.user.username')" prop="username">
-          <el-input v-model="modalForm.username" clearable :placeholder="t('views.user.usernamePlaceholder')" />
-        </el-form-item>
+        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <el-form-item :label="t('views.user.username')" prop="username">
+            <el-input v-model="modalForm.username" clearable :placeholder="t('views.user.usernamePlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="t('views.user.nickname')" prop="nickname">
+            <el-input v-model="modalForm.nickname" clearable :placeholder="t('views.user.nicknamePlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="t('views.user.alias')" prop="alias">
+            <el-input v-model="modalForm.alias" clearable :placeholder="t('views.user.aliasPlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="t('views.user.phone')" prop="phone">
+            <el-input v-model="modalForm.phone" clearable :placeholder="t('views.user.phonePlaceholder')" />
+          </el-form-item>
+        </div>
+
         <el-form-item :label="t('views.user.email')" prop="email">
           <el-input v-model="modalForm.email" clearable :placeholder="t('views.user.emailPlaceholder')" />
         </el-form-item>
-        <el-form-item v-if="modalAction === 'add'" :label="t('views.user.password')" prop="password">
-          <el-input
-            v-model="modalForm.password"
-            type="password"
-            show-password
-            clearable
-            :placeholder="t('views.user.passwordPlaceholder')"
-          />
-        </el-form-item>
-        <el-form-item v-if="modalAction === 'add'" :label="t('views.user.confirmPassword')" prop="confirmPassword">
-          <el-input
-            v-model="modalForm.confirmPassword"
-            type="password"
-            show-password
-            clearable
-            :placeholder="t('views.user.confirmPasswordPlaceholder')"
-          />
-        </el-form-item>
+
+        <div v-if="modalAction === 'add'" class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <el-form-item :label="t('views.user.password')" prop="password">
+            <el-input
+              v-model="modalForm.password"
+              type="password"
+              show-password
+              clearable
+              :placeholder="t('views.user.passwordPlaceholder')"
+            />
+          </el-form-item>
+          <el-form-item :label="t('views.user.confirmPassword')" prop="confirmPassword">
+            <el-input
+              v-model="modalForm.confirmPassword"
+              type="password"
+              show-password
+              clearable
+              :placeholder="t('views.user.confirmPasswordPlaceholder')"
+            />
+          </el-form-item>
+        </div>
+
+        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <el-form-item :label="t('views.user.sex')" prop="sex">
+            <DictSelect v-model="modalForm.sex" dict-type="system_user_sex" value-type="number" :clearable="false" />
+          </el-form-item>
+          <el-form-item :label="t('views.user.dept')" prop="dept_id">
+            <AppTreeSelect
+              v-model="modalForm.dept_id"
+              :data="deptOptions"
+              clearable
+              :placeholder="t('views.user.selectDept')"
+            />
+          </el-form-item>
+        </div>
+
         <el-form-item :label="t('views.user.roles')" prop="role_ids">
           <el-checkbox-group
             :model-value="modalForm.role_ids"
@@ -210,29 +269,63 @@
             </el-checkbox>
           </el-checkbox-group>
         </el-form-item>
-        <el-form-item :label="t('views.user.isSuperuser')" prop="is_superuser">
-          <el-switch
-            :model-value="modalForm.is_superuser"
-            @change="(val) => (modalForm.is_superuser = Boolean(val))"
-          />
-        </el-form-item>
-        <el-form-item :label="t('views.user.disabled')" prop="is_active">
-          <el-switch
-            :model-value="modalForm.is_active"
-            :active-value="false"
-            :inactive-value="true"
-            @change="(val) => (modalForm.is_active = Boolean(val))"
-          />
-        </el-form-item>
-        <el-form-item :label="t('views.user.dept')" prop="dept_id">
-          <AppTreeSelect
-            v-model="modalForm.dept_id"
-            :data="deptOptions"
+
+        <el-form-item :label="t('views.user.expireAt')" prop="expire_at">
+          <el-date-picker
+            v-model="modalForm.expire_at"
+            type="datetime"
             clearable
-            :placeholder="t('views.user.selectDept')"
+            value-format="YYYY-MM-DDTHH:mm:ss[Z]"
+            :placeholder="t('views.user.expireAtPlaceholder')"
+            class="w-full!"
+          />
+        </el-form-item>
+
+        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <el-form-item :label="t('views.user.status')" prop="status">
+            <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
+          </el-form-item>
+          <el-form-item :label="t('views.user.isSuperuser')" prop="is_superuser">
+            <el-switch
+              :model-value="modalForm.is_superuser"
+              @change="(val) => (modalForm.is_superuser = Boolean(val))"
+            />
+          </el-form-item>
+        </div>
+
+        <el-form-item :label="t('views.user.remark')" prop="remark">
+          <el-input
+            v-model="modalForm.remark"
+            type="textarea"
+            :rows="2"
+            :placeholder="t('views.user.remarkPlaceholder')"
           />
         </el-form-item>
       </el-form>
+    </CrudDialog>
+
+    <!-- 重置随机强密码结果展示弹窗 -->
+    <CrudDialog
+      v-model:visible="resetPwdDialogVisible"
+      :title="t('views.user.resetPasswordSuccessTitle')"
+      width="460px"
+    >
+      <div class="space-y-3">
+        <p class="text-body text-fg-secondary">
+          {{ t('views.user.resetPasswordSuccessTip', { username: resetPwdUsername }) }}
+        </p>
+        <div class="flex items-center gap-2">
+          <el-input :model-value="resetPwdValue" readonly />
+          <el-button type="primary" @click="copyResetPassword">
+            {{ t('common.copy') }}
+          </el-button>
+        </div>
+      </div>
+      <template #footer>
+        <el-button type="primary" @click="resetPwdDialogVisible = false">
+          {{ t('common.confirm') }}
+        </el-button>
+      </template>
     </CrudDialog>
   </PageContainer>
 </template>
@@ -245,6 +338,9 @@ import { useI18n } from 'vue-i18n'
 import { deptApi, roleApi, userApi } from '@/api'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
+import DictRadio from '@/components/dict/DictRadio.vue'
+import DictSelect from '@/components/dict/DictSelect.vue'
+import DictTag from '@/components/dict/DictTag.vue'
 import AppTreeSelect from '@/components/form/AppTreeSelect.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
@@ -255,10 +351,8 @@ import type { CrudTableExpose } from '@/types/crud'
 import type {
   DeptItem,
   RoleItem,
-  UserCreatePayload,
   UserItem,
   UserQuery,
-  UserUpdatePayload,
 } from '@/types/system'
 import { feedback } from '@/utils/feedback'
 import { formatDateTime } from '@/utils/format'
@@ -268,13 +362,19 @@ defineOptions({ name: '用户管理' })
 interface UserFormModel {
   id?: number
   username: string
+  nickname: string
+  alias: string
   email: string
+  phone: string
+  sex: number
   password: string
   confirmPassword: string
-  is_active: boolean
+  status: number
   is_superuser: boolean
   role_ids: number[]
   dept_id: number | undefined
+  expire_at: string | null
+  remark: string
 }
 
 const EMAIL_RE = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
@@ -290,6 +390,10 @@ const selectedDeptId = ref<number | undefined>(undefined)
 const deptFilterText = ref('')
 const togglingUserId = ref<number | null>(null)
 
+const resetPwdDialogVisible = ref(false)
+const resetPwdUsername = ref('')
+const resetPwdValue = ref('')
+
 const roleOptions = ref<RoleItem[]>([])
 const deptOptions = ref<DeptItem[]>([])
 
@@ -297,8 +401,6 @@ const extraParams = computed(() => ({
   dept_id: selectedDeptId.value,
 }))
 
-// ⚠️ [Bug Fix] 原逻辑点击部门树直接覆写 tableData 破坏分页，且 role_ids 表单校验键名写错成 roles
-// 修复：部门点击改为驱动 extraParams.dept_id 走统一分页查询，表单校验规则对齐 prop="role_ids"
 const {
   modalVisible,
   modalAction,
@@ -310,37 +412,55 @@ const {
   handleEdit,
   handleSave,
   handleDelete,
-} = useCrud<UserFormModel, UserCreatePayload, UserUpdatePayload, { user_id: number }>({
+} = useCrud<UserFormModel, UserFormModel, UserFormModel, { user_id: number }>({
   name: () => t('views.user.entityName'),
   initForm: () => ({
     username: '',
+    nickname: '',
+    alias: '',
     email: '',
+    phone: '',
+    sex: 0,
     password: '',
     confirmPassword: '',
-    is_active: true,
+    status: 0,
     is_superuser: false,
     role_ids: [],
     dept_id: selectedDeptId.value,
+    expire_at: null,
+    remark: '',
   }),
   doCreate: (form) =>
     userApi.create({
       username: form.username.trim(),
+      nickname: form.nickname.trim() || null,
+      alias: form.alias.trim() || null,
       email: form.email.trim(),
+      phone: form.phone.trim() || null,
+      sex: form.sex,
       password: form.password,
-      is_active: form.is_active,
+      status: form.status,
       is_superuser: form.is_superuser,
       role_ids: form.role_ids,
       dept_id: form.dept_id ?? 0,
+      expire_at: form.expire_at || null,
+      remark: form.remark.trim() || null,
     }),
   doUpdate: (form) =>
     userApi.update({
       id: form.id!,
       username: form.username.trim(),
+      nickname: form.nickname.trim() || null,
+      alias: form.alias.trim() || null,
       email: form.email.trim(),
-      is_active: form.is_active,
+      phone: form.phone.trim() || null,
+      sex: form.sex,
+      status: form.status,
       is_superuser: form.is_superuser,
       role_ids: form.role_ids,
       dept_id: form.dept_id ?? 0,
+      expire_at: form.expire_at || null,
+      remark: form.remark.trim() || null,
     }),
   doDelete: userApi.delete,
   refresh: () => tableRef.value?.handleSearch(),
@@ -395,48 +515,63 @@ function handleOpenEdit(row: UserItem): void {
   handleEdit({
     id: row.id,
     username: row.username,
+    nickname: row.nickname ?? '',
+    alias: row.alias ?? '',
     email: row.email,
-    is_active: row.is_active,
+    phone: row.phone ?? '',
+    sex: row.sex ?? 0,
+    status: row.status,
     is_superuser: row.is_superuser,
     role_ids: row.roles.map((r) => r.id),
     dept_id: row.dept?.id,
+    expire_at: row.expire_at ?? null,
+    remark: row.remark ?? '',
   })
 }
 
-async function handleToggleDisable(row: UserItem): Promise<void> {
+async function handleToggleStatus(row: UserItem): Promise<void> {
   if (userStore.userId === row.id) {
     feedback.message.error(t('views.user.disableSelfError'))
     return
   }
 
-  const nextActive = !row.is_active
-  row.is_active = nextActive
+  const prevStatus = row.status
+  const nextStatus = prevStatus === 0 ? 1 : 0
+  row.status = nextStatus
   togglingUserId.value = row.id
   try {
     const res = await userApi.update({
       id: row.id,
       username: row.username,
       email: row.email,
-      is_active: nextActive,
+      status: nextStatus,
       is_superuser: row.is_superuser,
       role_ids: row.roles.map((r) => r.id),
       dept_id: row.dept?.id ?? 0,
     })
     feedback.message.success(
-      res.msg || (nextActive ? t('views.user.enableUserSuccess') : t('views.user.disableUserSuccess')),
+      res.msg || (nextStatus === 0 ? t('views.user.enableUserSuccess') : t('views.user.disableUserSuccess')),
     )
     await tableRef.value?.reload()
   } catch {
-    row.is_active = !nextActive
+    row.status = prevStatus
   } finally {
     togglingUserId.value = null
   }
 }
 
-async function handleResetPassword(userId: number): Promise<void> {
-  const res = await userApi.resetPassword({ user_id: userId })
-  feedback.message.success(res.msg || t('views.user.resetPasswordSuccess'))
+async function handleResetPassword(row: UserItem): Promise<void> {
+  const res = await userApi.resetPassword({ user_id: row.id })
+  resetPwdUsername.value = row.username
+  resetPwdValue.value = res.data.new_password
+  resetPwdDialogVisible.value = true
   await tableRef.value?.reload()
+}
+
+async function copyResetPassword(): Promise<void> {
+  if (!resetPwdValue.value) return
+  await navigator.clipboard.writeText(resetPwdValue.value)
+  feedback.message.success(t('common.copySuccess'))
 }
 
 function filterDeptNode(value: string, data: TreeNodeData): boolean {

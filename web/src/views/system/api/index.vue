@@ -42,9 +42,18 @@
         <el-input
           v-model="queryItems.tags"
           clearable
-          class="w-44!"
+          class="w-40!"
           :placeholder="t('views.api.tagsPlaceholder')"
         />
+        <el-select
+          v-model="queryItems.is_public"
+          clearable
+          class="w-36!"
+          :placeholder="t('views.api.isPublicPlaceholder')"
+        >
+          <el-option :label="t('views.api.isPublicYes')" :value="true" />
+          <el-option :label="t('views.api.isPublicNo')" :value="false" />
+        </el-select>
       </template>
 
       <el-table-column prop="path" :label="t('views.api.path')" min-width="200" show-overflow-tooltip />
@@ -59,6 +68,13 @@
       <el-table-column prop="tags" :label="t('views.api.tags')" min-width="130" align="center">
         <template #default="{ row }">
           <el-tag type="info" size="small">{{ row.tags }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.api.isPublic')" width="110" align="center">
+        <template #default="{ row }">
+          <el-tag :type="row.is_public ? 'success' : 'info'" size="small">
+            {{ row.is_public ? t('views.api.isPublicYes') : t('views.api.isPublicNo') }}
+          </el-tag>
         </template>
       </el-table-column>
       <el-table-column :label="t('common.actions')" width="150" align="center" fixed="right">
@@ -117,6 +133,12 @@
         <el-form-item :label="t('views.api.tags')" prop="tags">
           <el-input v-model="modalForm.tags" clearable :placeholder="t('views.api.tagsPlaceholder')" />
         </el-form-item>
+        <el-form-item :label="t('views.api.isPublic')" prop="is_public">
+          <el-switch
+            :model-value="modalForm.is_public"
+            @change="(val) => (modalForm.is_public = Boolean(val))"
+          />
+        </el-form-item>
       </el-form>
     </CrudDialog>
   </PageContainer>
@@ -161,6 +183,7 @@ interface ApiFormModel {
   method: HttpMethod
   summary: string
   tags: string
+  is_public: boolean
 }
 
 const { t } = useI18n()
@@ -169,8 +192,6 @@ const tableRef = ref<CrudTableExpose<ApiItem> | null>(null)
 const queryItems = ref<ApiQuery>({})
 const refreshing = ref(false)
 
-// ⚠️ [Bug Fix] 原逻辑在编辑回调中访问不存在的 row.roles.map(...) 导致运行时崩溃
-// 修复：直接使用强类型 handleEdit(row) 回填，彻底移除冗余错误代码
 const {
   modalVisible,
   modalTitle,
@@ -188,6 +209,7 @@ const {
     method: 'GET',
     summary: '',
     tags: '',
+    is_public: false,
   }),
   doCreate: apiManageApi.create,
   doUpdate: apiManageApi.update,
