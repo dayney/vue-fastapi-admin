@@ -12,11 +12,18 @@ export const useUserStore = defineStore('user', () => {
 
   const userId = computed(() => userInfo.value.id)
   const name = computed(() => userInfo.value.username ?? '')
+  const nickname = computed(() => userInfo.value.nickname ?? '')
   const email = computed(() => userInfo.value.email ?? '')
   const avatar = computed(() => userInfo.value.avatar ?? '')
   const roles = computed(() => userInfo.value.roles ?? [])
   const isSuperUser = computed(() => Boolean(userInfo.value.is_superuser))
-  const isActive = computed(() => userInfo.value.is_active ?? true)
+  const status = computed(() => userInfo.value.status ?? 0)
+  const isActive = computed(() =>
+    userInfo.value.status !== undefined
+      ? userInfo.value.status === 0
+      : (userInfo.value.is_active ?? true),
+  )
+  const mustChangePassword = computed(() => Boolean(userInfo.value.must_change_password))
 
   async function getUserInfo(): Promise<UserInfo> {
     const res = await authApi.getUserInfo()
@@ -43,11 +50,14 @@ export const useUserStore = defineStore('user', () => {
     userInfo,
     userId,
     name,
+    nickname,
     email,
     avatar,
     roles,
     isSuperUser,
+    status,
     isActive,
+    mustChangePassword,
     getUserInfo,
     setUserInfo,
     logout,

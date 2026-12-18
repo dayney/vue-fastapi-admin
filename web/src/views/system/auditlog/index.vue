@@ -10,25 +10,25 @@
         <el-input
           v-model="queryItems.username"
           clearable
-          class="w-40!"
+          class="w-36!"
           :placeholder="t('views.auditlog.usernamePlaceholder')"
         />
         <el-input
           v-model="queryItems.module"
           clearable
-          class="w-40!"
+          class="w-36!"
           :placeholder="t('views.auditlog.modulePlaceholder')"
         />
         <el-input
           v-model="queryItems.summary"
           clearable
-          class="w-44!"
+          class="w-40!"
           :placeholder="t('views.auditlog.summaryPlaceholder')"
         />
         <el-select
           v-model="queryItems.method"
           clearable
-          class="w-36!"
+          class="w-32!"
           :placeholder="t('views.auditlog.methodPlaceholder')"
         >
           <el-option
@@ -41,8 +41,14 @@
         <el-input
           v-model="queryItems.path"
           clearable
-          class="w-44!"
+          class="w-40!"
           :placeholder="t('views.auditlog.pathPlaceholder')"
+        />
+        <el-input
+          v-model="queryItems.trace_id"
+          clearable
+          class="w-44!"
+          :placeholder="t('views.auditlog.traceIdPlaceholder')"
         />
         <el-input
           v-model="queryItems.status"
@@ -60,9 +66,9 @@
         />
       </template>
 
-      <el-table-column prop="username" :label="t('views.auditlog.username')" min-width="110" show-overflow-tooltip />
-      <el-table-column prop="summary" :label="t('views.auditlog.summary')" min-width="150" show-overflow-tooltip />
-      <el-table-column prop="module" :label="t('views.auditlog.module')" min-width="110" show-overflow-tooltip />
+      <el-table-column prop="username" :label="t('views.auditlog.username')" min-width="105" show-overflow-tooltip />
+      <el-table-column prop="summary" :label="t('views.auditlog.summary')" min-width="140" show-overflow-tooltip />
+      <el-table-column prop="module" :label="t('views.auditlog.module')" min-width="105" show-overflow-tooltip />
       <el-table-column prop="method" :label="t('views.auditlog.method')" width="95" align="center">
         <template #default="{ row }">
           <el-tag :type="resolveMethodTagType(row.method)" size="small" effect="light">
@@ -70,7 +76,7 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="path" :label="t('views.auditlog.path')" min-width="180" show-overflow-tooltip />
+      <el-table-column prop="path" :label="t('views.auditlog.path')" min-width="170" show-overflow-tooltip />
       <el-table-column prop="status" :label="t('views.auditlog.status')" width="90" align="center">
         <template #default="{ row }">
           <el-tag :type="row.status >= 400 ? 'danger' : 'success'" size="small">
@@ -78,7 +84,17 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.auditlog.requestBody')" width="100" align="center">
+      <el-table-column prop="user_ip" :label="t('views.auditlog.userIp')" min-width="125" show-overflow-tooltip>
+        <template #default="{ row }">
+          {{ row.user_ip || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="trace_id" :label="t('views.auditlog.traceId')" min-width="140" show-overflow-tooltip>
+        <template #default="{ row }">
+          {{ row.trace_id || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('views.auditlog.requestBody')" width="95" align="center">
         <template #default="{ row }">
           <el-popover placement="left" :width="440" trigger="hover">
             <template #reference>
@@ -95,7 +111,7 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.auditlog.responseBody')" width="100" align="center">
+      <el-table-column :label="t('views.auditlog.responseBody')" width="95" align="center">
         <template #default="{ row }">
           <el-popover placement="left" :width="440" trigger="hover">
             <template #reference>
@@ -112,7 +128,7 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.auditlog.responseTime')" width="95" align="center">
+      <el-table-column :label="t('views.auditlog.responseTime')" width="90" align="center">
         <template #default="{ row }">
           <span class="text-caption text-fg-secondary">
             {{ t('views.auditlog.secondsUnit', { time: row.response_time }) }}
@@ -185,8 +201,6 @@ watch(datetimeRange, (value) => {
   handleDateRangeChange(value)
 })
 
-// ⚠️ [Bug Fix] 原逻辑点击重置后未同步恢复日期选择器展示值，且下拉方法缺少 PUT/PATCH
-// 修复：监听 CrudTable reset 事件将 datetimeRange 同步复位至默认当天范围
 function handleResetExtra(): void {
   const range = getDefaultDayRange()
   datetimeRange.value = [...range]

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LOCALE, getElementLocale, normalizeLocale, resolveRouteTitle } from '@/i18n'
+import {
+  DEFAULT_LOCALE,
+  buildLocaleMessages,
+  deepMergeMessages,
+  getElementLocale,
+  getLocaleModuleMaps,
+  mergedEnUSMessages,
+  mergedZhCNMessages,
+  normalizeLocale,
+  resolveRouteTitle,
+} from '@/i18n'
 import zhCN from '@/i18n/locales/zh-CN.json'
 import enUS from '@/i18n/locales/en-US.json'
 
@@ -38,9 +48,38 @@ describe('i18n 国际化底座与双语对称性', () => {
     expect(zhKeys).toEqual(enKeys)
   })
 
-  it('resolveRouteTitle 应优先支持 titleKey 与系统菜单路径翻译，未命中时回退后端原名', () => {
+  it('所有模块化 locales/modules/*.{zh-CN,en-US}.ts 必须成对存在且键值 100% 对称', () => {
+    const { zhCN: zhModules, enUS: enModules } = getLocaleModuleMaps()
+    expect(Object.keys(zhModules).sort()).toEqual(Object.keys(enModules).sort())
+    for (const moduleName of Object.keys(zhModules)) {
+      const zhModKeys = collectLeafKeys(zhModules[moduleName] ?? {})
+      const enModKeys = collectLeafKeys(enModules[moduleName] ?? {})
+      expect(zhModKeys).toEqual(enModKeys)
+    }
+    expect(collectLeafKeys(mergedZhCNMessages)).toEqual(collectLeafKeys(mergedEnUSMessages))
+  })
+
+  it('deepMergeMessages 与 buildLocaleMessages 应支持按模块深度合并而不覆盖同级命名空间', () => {
+    const base = { views: { user: { title: '用户管理' } } }
+    const merged = buildLocaleMessages(base, {
+      './locales/modules/post.zh-CN.ts': { default: { views: { post: { title: '岗位管理' } } } },
+      './locales/modules/dict.zh-CN.ts': { views: { dict: { title: '数据字典' } } },
+    })
+    expect(deepMergeMessages({ a: { b: 1 } }, { a: { c: 2 } })).toEqual({ a: { b: 1, c: 2 } })
+    expect(merged).toEqual({
+      views: {
+        user: { title: '用户管理' },
+        post: { title: '岗位管理' },
+        dict: { title: '数据字典' },
+      },
+    })
+  })
+
+  it('resolveRouteTitle 应优先支持 titleKey 与全部 19 个系统菜单路径翻译，未命中时回退后端原名', () => {
     expect(resolveRouteTitle({ titleKey: 'routes.workbench' })).toBe('工作台')
     expect(resolveRouteTitle({ title: '用户管理' }, 'user')).toBe('用户管理')
+    expect(resolveRouteTitle({ title: '定时任务' }, '/system/job')).toBe('定时任务')
+    expect(resolveRouteTitle({ title: '异常日志' }, 'errorlog')).toBe('异常日志')
     expect(resolveRouteTitle({ title: '自定义模块' }, '/custom-biz')).toBe('自定义模块')
   })
 })

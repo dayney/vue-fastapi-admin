@@ -1,6 +1,13 @@
 import { http } from './request'
 import type { ApiResponse, PaginatedResponse } from '@/types/api'
-import type { UserCreatePayload, UserItem, UserQuery, UserUpdatePayload } from '@/types/system'
+import type {
+  ResetPasswordPayload,
+  ResetPasswordResult,
+  UserCreatePayload,
+  UserItem,
+  UserQuery,
+  UserUpdatePayload,
+} from '@/types/system'
 
 export const userApi = {
   getList(params: UserQuery = {}) {
@@ -18,7 +25,7 @@ export const userApi = {
   delete(params: { user_id: number }) {
     return http.delete<ApiResponse<null>>('/user/delete', { params })
   },
-  resetPassword(data: { user_id: number }) {
-    return http.post<ApiResponse<null>>('/user/reset_password', data)
+  resetPassword(data: ResetPasswordPayload) {
+    return http.post<ApiResponse<ResetPasswordResult>>('/user/reset_password', data)
   },
 }

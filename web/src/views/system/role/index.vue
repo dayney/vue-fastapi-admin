@@ -20,17 +20,51 @@
         <el-input
           v-model="queryItems.role_name"
           clearable
-          class="w-52!"
+          class="w-48!"
           :placeholder="t('views.role.roleNamePlaceholder')"
+        />
+        <el-input
+          v-model="queryItems.code"
+          clearable
+          class="w-44!"
+          :placeholder="t('views.role.roleCodePlaceholder')"
+        />
+        <DictSelect
+          v-model="queryItems.status"
+          dict-type="common_status"
+          value-type="number"
+          class="w-32!"
+          :placeholder="t('views.role.statusPlaceholder')"
         />
       </template>
 
-      <el-table-column :label="t('views.role.roleName')" min-width="150">
+      <el-table-column :label="t('views.role.roleName')" min-width="170">
         <template #default="{ row }">
-          <el-tag type="primary" effect="light">{{ row.name }}</el-tag>
+          <div class="flex items-center gap-1.5">
+            <el-tag type="primary" effect="light">{{ row.name }}</el-tag>
+            <el-tag v-if="row.is_builtin" type="info" size="small">
+              {{ t('views.role.builtinTag') }}
+            </el-tag>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column prop="desc" :label="t('views.role.roleDesc')" min-width="220" show-overflow-tooltip />
+      <el-table-column prop="code" :label="t('views.role.roleCode')" min-width="120" show-overflow-tooltip>
+        <template #default="{ row }">
+          {{ row.code || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column prop="desc" :label="t('views.role.roleDesc')" min-width="180" show-overflow-tooltip />
+      <el-table-column :label="t('views.role.dataScope')" min-width="130" align="center">
+        <template #default="{ row }">
+          <DictTag dict-type="system_data_scope" :value="row.data_scope" />
+        </template>
+      </el-table-column>
+      <el-table-column prop="sort" :label="t('views.role.sort')" width="80" align="center" />
+      <el-table-column :label="t('views.role.status')" width="95" align="center">
+        <template #default="{ row }">
+          <DictTag dict-type="common_status" :value="row.status" />
+        </template>
+      </el-table-column>
       <el-table-column :label="t('views.role.createdAt')" min-width="170" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
@@ -42,12 +76,12 @@
             v-if="hasPerm('system:role:update')"
             type="primary"
             link
-            @click="handleEdit(row)"
+            @click="handleOpenEdit(row as RoleItem)"
           >
             {{ t('common.edit') }}
           </el-button>
           <el-popconfirm
-            v-if="hasPerm('system:role:delete')"
+            v-if="!row.is_builtin && hasPerm('system:role:delete')"
             :title="t('common.deleteConfirm')"
             @confirm="handleDelete({ role_id: row.id })"
           >
@@ -73,6 +107,7 @@
       v-model:visible="modalVisible"
       :title="modalTitle"
       :loading="modalLoading"
+      width="580px"
       @save="handleSave()"
     >
       <el-form
@@ -81,15 +116,57 @@
         :rules="formRules"
         label-width="105px"
       >
-        <el-form-item :label="t('views.role.roleName')" prop="name">
-          <el-input v-model="modalForm.name" clearable :placeholder="t('views.role.roleNamePlaceholder')" />
-        </el-form-item>
+        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <el-form-item :label="t('views.role.roleName')" prop="name">
+            <el-input v-model="modalForm.name" clearable :placeholder="t('views.role.roleNamePlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="t('views.role.roleCode')" prop="code">
+            <el-input
+              v-model="modalForm.code"
+              clearable
+              :disabled="modalAction === 'edit' && modalForm.is_builtin"
+              :placeholder="t('views.role.roleCodePlaceholder')"
+            />
+          </el-form-item>
+        </div>
+
         <el-form-item :label="t('views.role.roleDesc')" prop="desc">
           <el-input
             v-model="modalForm.desc"
             type="textarea"
-            :rows="3"
+            :rows="2"
             :placeholder="t('views.role.roleDescPlaceholder')"
+          />
+        </el-form-item>
+
+        <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+          <el-form-item :label="t('views.role.dataScope')" prop="data_scope">
+            <DictSelect
+              v-model="modalForm.data_scope"
+              dict-type="system_data_scope"
+              value-type="number"
+              :clearable="false"
+            />
+          </el-form-item>
+          <el-form-item :label="t('views.role.sort')" prop="sort">
+            <el-input-number
+              :model-value="modalForm.sort"
+              :min="0"
+              @change="(val: number | undefined) => (modalForm.sort = val ?? 0)"
+            />
+          </el-form-item>
+        </div>
+
+        <el-form-item :label="t('views.role.status')" prop="status">
+          <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
+        </el-form-item>
+
+        <el-form-item :label="t('views.role.remark')" prop="remark">
+          <el-input
+            v-model="modalForm.remark"
+            type="textarea"
+            :rows="2"
+            :placeholder="t('views.role.remarkPlaceholder')"
           />
         </el-form-item>
       </el-form>
@@ -105,12 +182,15 @@ import { useI18n } from 'vue-i18n'
 import { roleApi } from '@/api'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
+import DictRadio from '@/components/dict/DictRadio.vue'
+import DictSelect from '@/components/dict/DictSelect.vue'
+import DictTag from '@/components/dict/DictTag.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
 import { useCrud } from '@/composables/useCrud'
 import { usePermission } from '@/composables/usePermission'
 import type { CrudTableExpose } from '@/types/crud'
-import type { RoleCreatePayload, RoleItem, RoleQuery, RoleUpdatePayload } from '@/types/system'
+import type { RoleItem, RoleQuery } from '@/types/system'
 import { formatDateTime } from '@/utils/format'
 
 defineOptions({ name: '角色管理' })
@@ -118,7 +198,13 @@ defineOptions({ name: '角色管理' })
 interface RoleFormModel {
   id?: number
   name: string
+  code: string
   desc: string
+  sort: number
+  status: number
+  data_scope: number
+  remark: string
+  is_builtin?: boolean
 }
 
 const { t } = useI18n()
@@ -129,6 +215,7 @@ const queryItems = ref<RoleQuery>({})
 
 const {
   modalVisible,
+  modalAction,
   modalTitle,
   modalLoading,
   modalForm,
@@ -137,17 +224,56 @@ const {
   handleEdit,
   handleSave,
   handleDelete,
-} = useCrud<RoleFormModel, RoleCreatePayload, RoleUpdatePayload, { role_id: number }>({
+} = useCrud<RoleFormModel, RoleFormModel, RoleFormModel, { role_id: number }>({
   name: () => t('views.role.entityName'),
   initForm: () => ({
     name: '',
+    code: '',
     desc: '',
+    sort: 0,
+    status: 0,
+    data_scope: 1,
+    remark: '',
+    is_builtin: false,
   }),
-  doCreate: roleApi.create,
-  doUpdate: roleApi.update,
+  doCreate: (form) =>
+    roleApi.create({
+      name: form.name.trim(),
+      code: form.code.trim() || null,
+      desc: form.desc,
+      sort: form.sort,
+      status: form.status,
+      data_scope: form.data_scope,
+      remark: form.remark.trim() || null,
+    }),
+  doUpdate: (form) =>
+    roleApi.update({
+      id: form.id!,
+      name: form.name.trim(),
+      code: form.code.trim() || null,
+      desc: form.desc,
+      sort: form.sort,
+      status: form.status,
+      data_scope: form.data_scope,
+      remark: form.remark.trim() || null,
+    }),
   doDelete: roleApi.delete,
   refresh: () => tableRef.value?.handleSearch(),
 })
+
+function handleOpenEdit(row: RoleItem): void {
+  handleEdit({
+    id: row.id,
+    name: row.name,
+    code: row.code ?? '',
+    desc: row.desc ?? '',
+    sort: row.sort ?? 0,
+    status: row.status ?? 0,
+    data_scope: row.data_scope ?? 1,
+    remark: row.remark ?? '',
+    is_builtin: row.is_builtin,
+  })
+}
 
 const formRules = computed<FormRules>(() => ({
   name: [{ required: true, message: t('views.role.roleNameRequired'), trigger: 'blur' }],

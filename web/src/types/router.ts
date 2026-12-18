@@ -10,6 +10,7 @@ declare module 'vue-router' {
     keepAlive?: boolean
     affix?: boolean
     isHidden?: boolean
+    componentName?: string
   }
 }
 
@@ -27,6 +28,7 @@ export interface AppRouteRecord {
     keepAlive?: boolean
     affix?: boolean
     isHidden?: boolean
+    componentName?: string
   }
   children?: AppRouteRecord[]
 }
@@ -37,12 +39,19 @@ export interface MenuTreeNode {
   path: string
   menu_type: MenuType
   icon?: string | null
-  order: number
+  sort?: number
+  /** @deprecated 兼容旧测试夹具，后端已统一返回 sort */
+  order?: number
   parent_id: number
-  is_active: boolean
+  status?: number
+  /** @deprecated 兼容旧测试夹具，后端已统一返回 status */
+  is_active?: boolean
   is_hidden: boolean
   component: string
+  component_name?: string | null
   keepalive: boolean
+  always_show?: boolean
+  is_builtin?: boolean
   redirect?: string | null
   perms?: string | null
   children?: MenuTreeNode[]

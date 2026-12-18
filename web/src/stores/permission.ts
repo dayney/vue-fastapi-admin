@@ -11,6 +11,7 @@ export function resolveViewComponent(componentPath: string) {
 
 export function buildMenuNode(item: MenuTreeNode): AppRouteRecord {
   const isCatalog = item.menu_type === 'catalog' || Boolean(item.children?.length)
+  const sortOrder = item.sort ?? item.order
   if (isCatalog) {
     return {
       name: item.name,
@@ -21,9 +22,10 @@ export function buildMenuNode(item: MenuTreeNode): AppRouteRecord {
       meta: {
         title: item.name,
         icon: item.icon || undefined,
-        order: item.order,
+        order: sortOrder,
         keepAlive: item.keepalive,
         isHidden: item.is_hidden,
+        componentName: item.component_name || undefined,
       },
       children: (item.children ?? []).map((child) => buildMenuNode(child)),
     }
@@ -37,9 +39,10 @@ export function buildMenuNode(item: MenuTreeNode): AppRouteRecord {
     meta: {
       title: item.name,
       icon: item.icon || undefined,
-      order: item.order,
+      order: sortOrder,
       keepAlive: item.keepalive,
       isHidden: item.is_hidden,
+      componentName: item.component_name || undefined,
     },
   }
 }
@@ -51,6 +54,7 @@ export function buildDynamicRoutes(nodes: MenuTreeNode[]): AppRouteRecord[] {
       return buildMenuNode(item)
     }
 
+    const sortOrder = item.sort ?? item.order
     // 顶级直挂页面菜单，包裹一层 Layout 默认子路由
     return {
       name: item.name,
@@ -61,9 +65,10 @@ export function buildDynamicRoutes(nodes: MenuTreeNode[]): AppRouteRecord[] {
       meta: {
         title: item.name,
         icon: item.icon || undefined,
-        order: item.order,
+        order: sortOrder,
         keepAlive: item.keepalive,
         isHidden: item.is_hidden,
+        componentName: item.component_name || undefined,
       },
       children: [
         {
@@ -74,9 +79,10 @@ export function buildDynamicRoutes(nodes: MenuTreeNode[]): AppRouteRecord[] {
           meta: {
             title: item.name,
             icon: item.icon || undefined,
-            order: item.order,
+            order: sortOrder,
             keepAlive: item.keepalive,
             isHidden: true,
+            componentName: item.component_name || undefined,
           },
         },
       ],

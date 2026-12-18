@@ -18,7 +18,16 @@
       @data-change="handleTableDataChange"
     >
       <el-table-column prop="id" label="ID" width="68" align="center" />
-      <el-table-column prop="name" :label="t('views.menu.menuName')" min-width="140" show-overflow-tooltip />
+      <el-table-column :label="t('views.menu.menuName')" min-width="170" show-overflow-tooltip>
+        <template #default="{ row }">
+          <div class="inline-flex items-center gap-1.5">
+            <span>{{ row.name }}</span>
+            <el-tag v-if="row.is_builtin" type="info" size="small">
+              {{ t('views.menu.builtinTag') }}
+            </el-tag>
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column :label="t('views.menu.menuType')" width="90" align="center">
         <template #default="{ row }">
           <el-tag :type="row.menu_type === 'catalog' ? 'primary' : 'success'" size="small">
@@ -32,7 +41,7 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column prop="order" :label="t('views.menu.order')" width="70" align="center" />
+      <el-table-column prop="sort" :label="t('views.menu.sort')" width="70" align="center" />
       <el-table-column prop="path" :label="t('views.menu.path')" min-width="130" show-overflow-tooltip />
       <el-table-column prop="redirect" :label="t('views.menu.redirect')" min-width="120" show-overflow-tooltip />
       <el-table-column prop="component" :label="t('views.menu.component')" min-width="140" show-overflow-tooltip />
@@ -49,13 +58,15 @@
           <span v-else class="text-fg-muted">-</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.menu.active')" width="78" align="center">
+      <el-table-column :label="t('views.menu.status')" width="78" align="center">
         <template #default="{ row }">
           <el-switch
-            :model-value="row.is_active"
-            :loading="switchingKey === `${row.id}-is_active`"
+            :model-value="row.status"
+            :active-value="0"
+            :inactive-value="1"
+            :loading="switchingKey === `${row.id}-status`"
             :disabled="!hasPerm('system:menu:update')"
-            @change="handleToggleSwitch(row as MenuItem, 'is_active')"
+            @change="handleToggleStatus(row as MenuItem)"
           />
         </template>
       </el-table-column>
@@ -65,7 +76,7 @@
             :model-value="row.keepalive"
             :loading="switchingKey === `${row.id}-keepalive`"
             :disabled="!hasPerm('system:menu:update')"
-            @change="handleToggleSwitch(row as MenuItem, 'keepalive')"
+            @change="handleToggleBoolSwitch(row as MenuItem, 'keepalive')"
           />
         </template>
       </el-table-column>
@@ -75,7 +86,7 @@
             :model-value="row.is_hidden"
             :loading="switchingKey === `${row.id}-is_hidden`"
             :disabled="!hasPerm('system:menu:update')"
-            @change="handleToggleSwitch(row as MenuItem, 'is_hidden')"
+            @change="handleToggleBoolSwitch(row as MenuItem, 'is_hidden')"
           />
         </template>
       </el-table-column>
@@ -111,7 +122,7 @@
             {{ t('common.edit') }}
           </el-button>
           <el-popconfirm
-            v-if="!row.children?.length && hasPerm('system:menu:delete')"
+            v-if="!row.is_builtin && !row.children?.length && hasPerm('system:menu:delete')"
             :title="t('common.deleteConfirm')"
             @confirm="handleDelete({ id: row.id })"
           >
@@ -163,6 +174,13 @@
         <el-form-item v-if="modalForm.menu_type === 'menu'" :label="t('views.menu.component')" prop="component">
           <el-input v-model="modalForm.component" clearable :placeholder="t('views.menu.componentPlaceholder')" />
         </el-form-item>
+        <el-form-item :label="t('views.menu.componentName')" prop="component_name">
+          <el-input
+            v-model="modalForm.component_name"
+            clearable
+            :placeholder="t('views.menu.componentNamePlaceholder')"
+          />
+        </el-form-item>
         <el-form-item :label="t('views.menu.redirect')" prop="redirect">
           <el-input
             v-model="modalForm.redirect"
@@ -174,18 +192,20 @@
         <el-form-item :label="t('views.menu.icon')" prop="icon">
           <IconPicker v-model="modalForm.icon" />
         </el-form-item>
-        <el-form-item :label="t('views.menu.order')" prop="order">
+        <el-form-item :label="t('views.menu.sort')" prop="sort">
           <el-input-number
-            :model-value="modalForm.order"
-            :min="1"
-            @change="(val: number | undefined) => (modalForm.order = val ?? 1)"
+            :model-value="modalForm.sort"
+            :min="0"
+            @change="(val: number | undefined) => (modalForm.sort = val ?? 0)"
           />
         </el-form-item>
-        <div class="grid grid-cols-3 gap-4">
-          <el-form-item :label="t('views.menu.active')" prop="is_active">
+        <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <el-form-item :label="t('views.menu.status')" prop="status">
             <el-switch
-              :model-value="modalForm.is_active"
-              @change="(val) => (modalForm.is_active = Boolean(val))"
+              :model-value="modalForm.status"
+              :active-value="0"
+              :inactive-value="1"
+              @change="(val) => (modalForm.status = Number(val))"
             />
           </el-form-item>
           <el-form-item :label="t('views.menu.keepalive')" prop="keepalive">
@@ -198,6 +218,12 @@
             <el-switch
               :model-value="modalForm.is_hidden"
               @change="(val) => (modalForm.is_hidden = Boolean(val))"
+            />
+          </el-form-item>
+          <el-form-item :label="t('views.menu.alwaysShow')" prop="always_show">
+            <el-switch
+              :model-value="modalForm.always_show"
+              @change="(val) => (modalForm.always_show = Boolean(val))"
             />
           </el-form-item>
         </div>
@@ -243,12 +269,14 @@ interface MenuFormModel {
   name: string
   path: string
   component: string
+  component_name: string
   redirect: string
   icon: string
-  order: number
-  is_active: boolean
+  sort: number
+  status: number
   keepalive: boolean
   is_hidden: boolean
+  always_show: boolean
 }
 
 const { t } = useI18n()
@@ -278,28 +306,32 @@ const {
     name: '',
     path: '',
     component: '',
+    component_name: '',
     redirect: '',
     icon: '',
-    order: 1,
-    is_active: true,
+    sort: 1,
+    status: 0,
     keepalive: false,
     is_hidden: false,
+    always_show: false,
   }),
-  doCreate: (form: MenuFormModel) =>
+  doCreate: (form) =>
     menuApi.create({
       menu_type: form.menu_type,
       parent_id: form.parent_id,
       name: form.name.trim(),
       path: form.path.trim(),
       component: form.menu_type === 'menu' ? form.component.trim() : 'Layout',
+      component_name: form.component_name.trim() || null,
       redirect: form.redirect ? form.redirect.trim() : null,
       icon: form.icon || null,
-      order: form.order,
-      is_active: form.is_active,
+      sort: form.sort,
+      status: form.status,
       keepalive: form.keepalive,
       is_hidden: form.is_hidden,
+      always_show: form.always_show,
     }),
-  doUpdate: (form: MenuFormModel) =>
+  doUpdate: (form) =>
     menuApi.update({
       id: form.id!,
       menu_type: form.menu_type,
@@ -307,12 +339,14 @@ const {
       name: form.name.trim(),
       path: form.path.trim(),
       component: form.menu_type === 'menu' ? form.component.trim() : 'Layout',
+      component_name: form.component_name.trim() || null,
       redirect: form.redirect ? form.redirect.trim() : null,
       icon: form.icon || null,
-      order: form.order,
-      is_active: form.is_active,
+      sort: form.sort,
+      status: form.status,
       keepalive: form.keepalive,
       is_hidden: form.is_hidden,
+      always_show: form.always_show,
     }),
   doDelete: menuApi.delete,
   refresh: () => tableRef.value?.handleSearch(),
@@ -354,12 +388,14 @@ function handleOpenEdit(row: MenuItem): void {
     name: row.name,
     path: row.path,
     component: row.component,
+    component_name: row.component_name ?? '',
     redirect: row.redirect ?? '',
     icon: row.icon ?? '',
-    order: row.order,
-    is_active: row.is_active,
+    sort: row.sort,
+    status: row.status,
     keepalive: row.keepalive,
     is_hidden: row.is_hidden,
+    always_show: row.always_show ?? false,
   })
 }
 
@@ -368,11 +404,27 @@ function openControlsDrawer(row: MenuItem): void {
   controlsDrawerVisible.value = true
 }
 
-// ⚠️ [Bug Fix] 原逻辑仅 is_active 开关受权限控制，keepalive 与 is_hidden 未受 system:menu:update 控制
-// 修复：三个行内状态开关统一受 hasPerm('system:menu:update') 禁用控制，并带独立 loading 反馈
-async function handleToggleSwitch(
+async function handleToggleStatus(row: MenuItem): Promise<void> {
+  switchingKey.value = `${row.id}-status`
+  const prevStatus = row.status
+  const nextStatus = prevStatus === 0 ? 1 : 0
+  try {
+    const res = await menuApi.update({
+      id: row.id,
+      status: nextStatus,
+    })
+    row.status = nextStatus
+    feedback.message.success(res.msg || t('common.updateSuccess'))
+  } catch {
+    row.status = prevStatus
+  } finally {
+    switchingKey.value = null
+  }
+}
+
+async function handleToggleBoolSwitch(
   row: MenuItem,
-  field: 'is_active' | 'keepalive' | 'is_hidden',
+  field: 'keepalive' | 'is_hidden',
 ): Promise<void> {
   switchingKey.value = `${row.id}-${field}`
   const nextValue = !row[field]

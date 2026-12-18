@@ -36,20 +36,31 @@
         />
 
         <el-table v-else :data="getSectionItems(section.type)" border size="small" class="w-full">
-          <el-table-column prop="name" :label="t('views.menuControls.controlName')" min-width="120" />
+          <el-table-column :label="t('views.menuControls.controlName')" min-width="130">
+            <template #default="{ row }">
+              <div class="inline-flex items-center gap-1.5">
+                <span>{{ row.name }}</span>
+                <el-tag v-if="row.is_builtin" type="info" size="small">
+                  {{ t('views.menuControls.builtinTag') }}
+                </el-tag>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="perms" :label="t('views.menuControls.perms')" min-width="180" show-overflow-tooltip>
             <template #default="{ row }">
               <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.perms }}</code>
             </template>
           </el-table-column>
-          <el-table-column prop="order" :label="t('views.menuControls.order')" width="70" align="center" />
-          <el-table-column :label="t('views.menuControls.active')" width="85" align="center">
+          <el-table-column prop="sort" :label="t('views.menuControls.sort')" width="70" align="center" />
+          <el-table-column :label="t('views.menuControls.status')" width="85" align="center">
             <template #default="{ row }">
               <el-switch
-                :model-value="row.is_active"
+                :model-value="row.status"
+                :active-value="0"
+                :inactive-value="1"
                 :loading="togglingId === row.id"
                 :disabled="!hasPerm('system:menu:update')"
-                @change="handleToggleActive(row as MenuItem)"
+                @change="handleToggleStatus(row as MenuItem)"
               />
             </template>
           </el-table-column>
@@ -64,7 +75,7 @@
                 {{ t('common.edit') }}
               </el-button>
               <el-popconfirm
-                v-if="hasPerm('system:menu:delete')"
+                v-if="!row.is_builtin && hasPerm('system:menu:delete')"
                 :title="t('common.deleteConfirm')"
                 @confirm="handleDeleteControl(row.id)"
               >
@@ -107,17 +118,19 @@
             :placeholder="t('views.menuControls.permsPlaceholder')"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menuControls.order')" prop="order">
+        <el-form-item :label="t('views.menuControls.sort')" prop="sort">
           <el-input-number
-            :model-value="controlForm.order"
-            :min="1"
-            @change="(val: number | undefined) => (controlForm.order = val ?? 1)"
+            :model-value="controlForm.sort"
+            :min="0"
+            @change="(val: number | undefined) => (controlForm.sort = val ?? 0)"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menuControls.active')" prop="is_active">
+        <el-form-item :label="t('views.menuControls.status')" prop="status">
           <el-switch
-            :model-value="controlForm.is_active"
-            @change="(val) => (controlForm.is_active = Boolean(val))"
+            :model-value="controlForm.status"
+            :active-value="0"
+            :inactive-value="1"
+            @change="(val) => (controlForm.status = Number(val))"
           />
         </el-form-item>
       </el-form>
@@ -188,15 +201,15 @@ const controlForm = reactive<{
   parent_id: number
   name: string
   perms: string
-  order: number
-  is_active: boolean
+  sort: number
+  status: number
 }>({
   menu_type: 'button',
   parent_id: 0,
   name: '',
   perms: '',
-  order: 1,
-  is_active: true,
+  sort: 1,
+  status: 0,
 })
 
 const currentAddTitleKey = computed(() =>
@@ -253,8 +266,8 @@ function openAddControl(type: ControlType): void {
   controlForm.parent_id = props.pageMenu.id
   controlForm.name = ''
   controlForm.perms = ''
-  controlForm.order = list.length + 1
-  controlForm.is_active = true
+  controlForm.sort = list.length + 1
+  controlForm.status = 0
   formVisible.value = true
 }
 
@@ -265,8 +278,8 @@ function openEditControl(row: MenuItem): void {
   controlForm.parent_id = row.parent_id
   controlForm.name = row.name
   controlForm.perms = row.perms ?? ''
-  controlForm.order = row.order
-  controlForm.is_active = row.is_active
+  controlForm.sort = row.sort
+  controlForm.status = row.status
   formVisible.value = true
 }
 
@@ -288,8 +301,8 @@ async function handleSaveControl(): Promise<void> {
         parent_id: controlForm.parent_id,
         name: controlForm.name.trim(),
         perms: controlForm.perms.trim(),
-        order: controlForm.order,
-        is_active: controlForm.is_active,
+        sort: controlForm.sort,
+        status: controlForm.status,
       })
       feedback.message.success(res.msg || t('common.updateSuccess'))
     } else {
@@ -298,8 +311,8 @@ async function handleSaveControl(): Promise<void> {
         parent_id: controlForm.parent_id,
         name: controlForm.name.trim(),
         perms: controlForm.perms.trim(),
-        order: controlForm.order,
-        is_active: controlForm.is_active,
+        sort: controlForm.sort,
+        status: controlForm.status,
       })
       feedback.message.success(res.msg || t('common.createSuccess'))
     }
@@ -311,17 +324,20 @@ async function handleSaveControl(): Promise<void> {
   }
 }
 
-async function handleToggleActive(row: MenuItem): Promise<void> {
+async function handleToggleStatus(row: MenuItem): Promise<void> {
   togglingId.value = row.id
-  const nextActive = !row.is_active
+  const prevStatus = row.status
+  const nextStatus = prevStatus === 0 ? 1 : 0
   try {
     const res = await menuApi.update({
       id: row.id,
-      is_active: nextActive,
+      status: nextStatus,
     })
-    row.is_active = nextActive
+    row.status = nextStatus
     feedback.message.success(res.msg || t('views.menuControls.toggleSuccess'))
     emit('updated')
+  } catch {
+    row.status = prevStatus
   } finally {
     togglingId.value = null
   }
