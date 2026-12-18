@@ -6,6 +6,9 @@ export const deptApi = {
   getList(params: DeptQuery = {}) {
     return http.get<ApiResponse<DeptItem[]>>('/dept/list', { params })
   },
+  getById(params: { id: number }) {
+    return http.get<ApiResponse<DeptItem>>('/dept/get', { params })
+  },
   create(data: DeptCreatePayload) {
     return http.post<ApiResponse<null>>('/dept/create', data)
   },

@@ -9,6 +9,23 @@
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
         {{ t('views.user.createUser') }}
       </el-button>
+      <el-button
+        v-permission="'system:user:import'"
+        plain
+        @click="importDialogVisible = true"
+      >
+        <AppIcon icon="material-symbols:upload" size="sm" class="mr-1.5" />
+        {{ t('views.user.importUsers') }}
+      </el-button>
+      <el-button
+        v-permission="'system:user:export'"
+        plain
+        :loading="exporting"
+        @click="handleExportUsers"
+      >
+        <AppIcon icon="material-symbols:download" size="sm" class="mr-1.5" />
+        {{ t('views.user.exportUsers') }}
+      </el-button>
     </template>
 
     <div class="flex flex-col gap-4 lg:flex-row">
@@ -53,12 +70,55 @@
       </aside>
 
       <!-- 右侧用户列表 -->
-      <div class="min-w-0 flex-1">
+      <div class="min-w-0 flex-1 space-y-3">
+        <!-- 批量操作工具条 -->
+        <div
+          v-if="hasPerm('system:user:update') || hasPerm('system:user:delete')"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-default bg-surface px-4 py-2.5 shadow-card"
+        >
+          <span class="text-caption text-fg-secondary">
+            {{ t('views.user.selectedCount', { count: selectedUsers.length }) }}
+          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <el-button
+              v-if="hasPerm('system:user:update')"
+              size="small"
+              type="success"
+              plain
+              :disabled="selectedUsers.length === 0 || batchLoading"
+              @click="handleBatchStatus(0)"
+            >
+              {{ t('views.user.batchEnable') }}
+            </el-button>
+            <el-button
+              v-if="hasPerm('system:user:update')"
+              size="small"
+              type="warning"
+              plain
+              :disabled="selectedUsers.length === 0 || batchLoading"
+              @click="handleBatchStatus(1)"
+            >
+              {{ t('views.user.batchDisable') }}
+            </el-button>
+            <el-button
+              v-if="hasPerm('system:user:delete')"
+              size="small"
+              type="danger"
+              plain
+              :disabled="selectedUsers.length === 0 || batchLoading"
+              @click="handleBatchDelete"
+            >
+              {{ t('views.user.batchDelete') }}
+            </el-button>
+          </div>
+        </div>
+
         <CrudTable
           ref="tableRef"
           v-model:query-items="queryItems"
           :extra-params="extraParams"
           :get-data="userApi.getList"
+          @selection-change="handleSelectionChange"
         >
           <template #queryBar>
             <el-input
@@ -88,6 +148,7 @@
             />
           </template>
 
+          <el-table-column type="selection" width="48" align="center" />
           <el-table-column prop="username" :label="t('views.user.username')" min-width="110" show-overflow-tooltip />
           <el-table-column prop="nickname" :label="t('views.user.nickname')" min-width="110" show-overflow-tooltip>
             <template #default="{ row }">
@@ -120,6 +181,22 @@
               </div>
             </template>
           </el-table-column>
+          <el-table-column :label="t('views.user.posts')" min-width="140">
+            <template #default="{ row }">
+              <div v-if="row.posts?.length" class="flex flex-wrap gap-1">
+                <el-tag
+                  v-for="post in row.posts"
+                  :key="post.id"
+                  type="info"
+                  size="small"
+                  effect="light"
+                >
+                  {{ post.name }}
+                </el-tag>
+              </div>
+              <span v-else class="text-fg-muted">-</span>
+            </template>
+          </el-table-column>
           <el-table-column :label="t('views.user.dept')" min-width="110" show-overflow-tooltip>
             <template #default="{ row }">
               {{ row.dept?.name || '-' }}
@@ -145,7 +222,7 @@
                 :inactive-value="1"
                 :loading="togglingUserId === row.id"
                 :disabled="!hasPerm('system:user:update')"
-                @change="handleToggleStatus(row as UserItem)"
+                @change="handleToggleStatus(row as UserWithPostsItem)"
               />
             </template>
           </el-table-column>
@@ -155,7 +232,7 @@
                 v-if="hasPerm('system:user:update')"
                 type="primary"
                 link
-                @click="handleOpenEdit(row as UserItem)"
+                @click="handleOpenEdit(row as UserWithPostsItem)"
               >
                 {{ t('common.edit') }}
               </el-button>
@@ -170,17 +247,14 @@
                   </el-button>
                 </template>
               </el-popconfirm>
-              <el-popconfirm
+              <el-button
                 v-if="!row.is_superuser && hasPerm('system:user:reset_password')"
-                :title="t('views.user.resetPasswordConfirm')"
-                @confirm="handleResetPassword(row as UserItem)"
+                type="warning"
+                link
+                @click="openResetPasswordDialog(row as UserWithPostsItem)"
               >
-                <template #reference>
-                  <el-button type="warning" link>
-                    {{ t('views.user.resetPassword') }}
-                  </el-button>
-                </template>
-              </el-popconfirm>
+                {{ t('views.user.resetPassword') }}
+              </el-button>
             </template>
           </el-table-column>
         </CrudTable>
@@ -191,7 +265,7 @@
       v-model:visible="modalVisible"
       :title="modalTitle"
       :loading="modalLoading"
-      width="620px"
+      width="640px"
       @save="handleSave()"
     >
       <el-form
@@ -254,6 +328,24 @@
           </el-form-item>
         </div>
 
+        <el-form-item :label="t('views.user.posts')" prop="post_ids">
+          <el-select
+            v-model="modalForm.post_ids"
+            multiple
+            clearable
+            filterable
+            :placeholder="t('views.user.postsPlaceholder')"
+            class="w-full"
+          >
+            <el-option
+              v-for="post in postOptions"
+              :key="post.id"
+              :label="post.name"
+              :value="post.id"
+            />
+          </el-select>
+        </el-form-item>
+
         <el-form-item :label="t('views.user.roles')" prop="role_ids">
           <el-checkbox-group
             :model-value="modalForm.role_ids"
@@ -304,7 +396,36 @@
       </el-form>
     </CrudDialog>
 
-    <!-- 重置随机强密码结果展示弹窗 -->
+    <!-- 重置密码输入弹窗（支持自定义或留空自动生成随机强密码） -->
+    <CrudDialog
+      v-model:visible="resetPwdInputVisible"
+      :title="t('views.user.resetPasswordDialogTitle', { username: resetPwdTarget?.username ?? '' })"
+      :loading="resetPwdSubmitting"
+      width="480px"
+      @save="submitResetPassword"
+    >
+      <el-form
+        ref="resetPwdFormRef"
+        :model="resetPwdForm"
+        :rules="resetPwdFormRules"
+        label-width="90px"
+      >
+        <p class="mb-4 text-caption text-fg-secondary">
+          {{ t('views.user.resetPasswordInputTip') }}
+        </p>
+        <el-form-item :label="t('views.user.resetPasswordNewLabel')" prop="new_password">
+          <el-input
+            v-model="resetPwdForm.new_password"
+            type="password"
+            show-password
+            clearable
+            :placeholder="t('views.user.resetPasswordInputPlaceholder')"
+          />
+        </el-form-item>
+      </el-form>
+    </CrudDialog>
+
+    <!-- 重置密码结果展示弹窗 -->
     <CrudDialog
       v-model:visible="resetPwdDialogVisible"
       :title="t('views.user.resetPasswordSuccessTitle')"
@@ -327,15 +448,29 @@
         </el-button>
       </template>
     </CrudDialog>
+
+    <!-- 批量导入用户弹窗 -->
+    <ImportDialog
+      v-model:visible="importDialogVisible"
+      :title="t('views.user.importDialogTitle')"
+      accept=".csv"
+      template-filename="user_import_template.csv"
+      :download-template="userApi.downloadImportTemplate"
+      :upload-import="userApi.importUsers"
+      @success="tableRef?.handleSearch()"
+    />
   </PageContainer>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import type { ElTree, FormRules } from 'element-plus'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import type { ElTree, FormInstance, FormRules } from 'element-plus'
 import type { TreeNodeData } from 'element-plus/es/components/tree/src/tree.type'
 import { useI18n } from 'vue-i18n'
-import { deptApi, roleApi, userApi } from '@/api'
+import { deptApi, roleApi } from '@/api'
+import { postApi, triggerBlobDownload, type PostItem } from '@/api/post'
+import { userApi, type UserWithPostsItem } from '@/api/user'
+import ImportDialog from '@/components/common/ImportDialog.vue'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
 import DictRadio from '@/components/dict/DictRadio.vue'
@@ -351,7 +486,6 @@ import type { CrudTableExpose } from '@/types/crud'
 import type {
   DeptItem,
   RoleItem,
-  UserItem,
   UserQuery,
 } from '@/types/system'
 import { feedback } from '@/utils/feedback'
@@ -372,6 +506,7 @@ interface UserFormModel {
   status: number
   is_superuser: boolean
   role_ids: number[]
+  post_ids: number[]
   dept_id: number | undefined
   expire_at: string | null
   remark: string
@@ -383,18 +518,31 @@ const { t } = useI18n()
 const { hasPerm } = usePermission()
 const userStore = useUserStore()
 
-const tableRef = ref<CrudTableExpose<UserItem> | null>(null)
+const tableRef = ref<CrudTableExpose<UserWithPostsItem> | null>(null)
 const deptTreeRef = ref<InstanceType<typeof ElTree> | null>(null)
 const queryItems = ref<UserQuery>({})
 const selectedDeptId = ref<number | undefined>(undefined)
 const deptFilterText = ref('')
 const togglingUserId = ref<number | null>(null)
+const selectedUsers = ref<UserWithPostsItem[]>([])
+const batchLoading = ref(false)
+const exporting = ref(false)
+const importDialogVisible = ref(false)
+
+const resetPwdInputVisible = ref(false)
+const resetPwdSubmitting = ref(false)
+const resetPwdTarget = ref<UserWithPostsItem | null>(null)
+const resetPwdFormRef = ref<FormInstance | null>(null)
+const resetPwdForm = reactive({
+  new_password: '',
+})
 
 const resetPwdDialogVisible = ref(false)
 const resetPwdUsername = ref('')
 const resetPwdValue = ref('')
 
 const roleOptions = ref<RoleItem[]>([])
+const postOptions = ref<PostItem[]>([])
 const deptOptions = ref<DeptItem[]>([])
 
 const extraParams = computed(() => ({
@@ -426,6 +574,7 @@ const {
     status: 0,
     is_superuser: false,
     role_ids: [],
+    post_ids: [],
     dept_id: selectedDeptId.value,
     expire_at: null,
     remark: '',
@@ -442,6 +591,7 @@ const {
       status: form.status,
       is_superuser: form.is_superuser,
       role_ids: form.role_ids,
+      post_ids: form.post_ids,
       dept_id: form.dept_id ?? 0,
       expire_at: form.expire_at || null,
       remark: form.remark.trim() || null,
@@ -458,6 +608,7 @@ const {
       status: form.status,
       is_superuser: form.is_superuser,
       role_ids: form.role_ids,
+      post_ids: form.post_ids,
       dept_id: form.dept_id ?? 0,
       expire_at: form.expire_at || null,
       remark: form.remark.trim() || null,
@@ -505,13 +656,29 @@ const formRules = computed<FormRules>(() => ({
   ],
 }))
 
+const resetPwdFormRules = computed<FormRules>(() => ({
+  new_password: [
+    {
+      trigger: 'blur',
+      validator: (_rule, value: string, callback) => {
+        const trimmed = value.trim()
+        if (trimmed && (trimmed.length < 6 || trimmed.length > 128)) {
+          callback(new Error(t('views.user.resetPasswordLengthError')))
+          return
+        }
+        callback()
+      },
+    },
+  ],
+}))
+
 function handleOpenAdd(): void {
   handleAdd({
     dept_id: selectedDeptId.value,
   })
 }
 
-function handleOpenEdit(row: UserItem): void {
+function handleOpenEdit(row: UserWithPostsItem): void {
   handleEdit({
     id: row.id,
     username: row.username,
@@ -523,13 +690,83 @@ function handleOpenEdit(row: UserItem): void {
     status: row.status,
     is_superuser: row.is_superuser,
     role_ids: row.roles.map((r) => r.id),
+    post_ids: row.post_ids ?? (row.posts ?? []).map((p) => p.id),
     dept_id: row.dept?.id,
     expire_at: row.expire_at ?? null,
     remark: row.remark ?? '',
   })
 }
 
-async function handleToggleStatus(row: UserItem): Promise<void> {
+function handleSelectionChange(rows: UserWithPostsItem[]): void {
+  selectedUsers.value = rows
+}
+
+async function handleBatchStatus(status: 0 | 1): Promise<void> {
+  const userIds = selectedUsers.value.map((u) => u.id)
+  if (userIds.length === 0) return
+  if (userStore.userId && userIds.includes(userStore.userId)) {
+    feedback.message.error(t('views.user.batchSelfError'))
+    return
+  }
+
+  const confirmMsg =
+    status === 0
+      ? t('views.user.batchEnableConfirm', { count: userIds.length })
+      : t('views.user.batchDisableConfirm', { count: userIds.length })
+  await feedback.confirm(confirmMsg)
+
+  batchLoading.value = true
+  try {
+    const res = await userApi.batchStatus({ user_ids: userIds, status })
+    feedback.message.success(
+      res.msg || t('views.user.batchStatusSuccess', { count: res.data.updated_count }),
+    )
+    await tableRef.value?.reload()
+  } finally {
+    batchLoading.value = false
+  }
+}
+
+async function handleBatchDelete(): Promise<void> {
+  const userIds = selectedUsers.value.map((u) => u.id)
+  if (userIds.length === 0) return
+  if (userStore.userId && userIds.includes(userStore.userId)) {
+    feedback.message.error(t('views.user.batchSelfError'))
+    return
+  }
+
+  await feedback.confirm(t('views.user.batchDeleteConfirm', { count: userIds.length }))
+
+  batchLoading.value = true
+  try {
+    const res = await userApi.batchDelete({ user_ids: userIds })
+    feedback.message.success(
+      res.msg || t('views.user.batchDeleteSuccess', { count: res.data.deleted_count }),
+    )
+    await tableRef.value?.handleSearch()
+  } finally {
+    batchLoading.value = false
+  }
+}
+
+async function handleExportUsers(): Promise<void> {
+  exporting.value = true
+  try {
+    const blob = await userApi.exportUsers({
+      ...queryItems.value,
+      dept_id: selectedDeptId.value,
+    })
+    triggerBlobDownload(blob, 'users.csv')
+    feedback.message.success(t('views.user.exportSuccess'))
+  } catch (err) {
+    const message = err instanceof Error ? err.message : t('views.user.exportFailed')
+    feedback.message.error(message)
+  } finally {
+    exporting.value = false
+  }
+}
+
+async function handleToggleStatus(row: UserWithPostsItem): Promise<void> {
   if (userStore.userId === row.id) {
     feedback.message.error(t('views.user.disableSelfError'))
     return
@@ -542,12 +779,7 @@ async function handleToggleStatus(row: UserItem): Promise<void> {
   try {
     const res = await userApi.update({
       id: row.id,
-      username: row.username,
-      email: row.email,
       status: nextStatus,
-      is_superuser: row.is_superuser,
-      role_ids: row.roles.map((r) => r.id),
-      dept_id: row.dept?.id ?? 0,
     })
     feedback.message.success(
       res.msg || (nextStatus === 0 ? t('views.user.enableUserSuccess') : t('views.user.disableUserSuccess')),
@@ -560,12 +792,39 @@ async function handleToggleStatus(row: UserItem): Promise<void> {
   }
 }
 
-async function handleResetPassword(row: UserItem): Promise<void> {
-  const res = await userApi.resetPassword({ user_id: row.id })
-  resetPwdUsername.value = row.username
-  resetPwdValue.value = res.data.new_password
-  resetPwdDialogVisible.value = true
-  await tableRef.value?.reload()
+function openResetPasswordDialog(row: UserWithPostsItem): void {
+  resetPwdTarget.value = row
+  resetPwdForm.new_password = ''
+  resetPwdInputVisible.value = true
+}
+
+async function submitResetPassword(): Promise<void> {
+  const target = resetPwdTarget.value
+  if (!target) return
+  const formEl = resetPwdFormRef.value
+  if (formEl) {
+    const valid = await formEl
+      .validate()
+      .then(() => true)
+      .catch(() => false)
+    if (!valid) return
+  }
+
+  const trimmed = resetPwdForm.new_password.trim()
+  resetPwdSubmitting.value = true
+  try {
+    const res = await userApi.resetPassword({
+      user_id: target.id,
+      new_password: trimmed || undefined,
+    })
+    resetPwdInputVisible.value = false
+    resetPwdUsername.value = target.username
+    resetPwdValue.value = res.data.new_password
+    resetPwdDialogVisible.value = true
+    await tableRef.value?.reload()
+  } finally {
+    resetPwdSubmitting.value = false
+  }
 }
 
 async function copyResetPassword(): Promise<void> {
@@ -603,11 +862,13 @@ watch(deptFilterText, (val) => {
 
 onMounted(async () => {
   void tableRef.value?.handleSearch()
-  const [rolesRes, deptsRes] = await Promise.all([
+  const [rolesRes, postsRes, deptsRes] = await Promise.all([
     roleApi.getList({ page: 1, page_size: 9999 }),
+    postApi.getAll(),
     deptApi.getList(),
   ])
   roleOptions.value = rolesRes.data
+  postOptions.value = postsRes.data
   deptOptions.value = deptsRes.data
 })
 </script>

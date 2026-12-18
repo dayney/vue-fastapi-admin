@@ -11,4 +11,14 @@ export const AUTHORIZE_TABS: readonly PermTabOption[] = [
     labelKey: 'views.roleAuthorize.tabApi',
     perm: 'system:role:tab:api',
   },
+  {
+    name: 'dataScope',
+    labelKey: 'views.roleAuthorize.tabDataScope',
+    perm: 'system:role:authorize',
+  },
+  {
+    name: 'members',
+    labelKey: 'views.roleAuthorize.tabMembers',
+    perm: 'system:role:authorize',
+  },
 ]
