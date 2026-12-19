@@ -1,1 +1,44 @@
+# 版本控制与 IDE
+.git
+.gitignore
+.gitattributes
+.vscode
+.idea
+.DS_Store
+._.DS_Store
+
+# Python 虚拟环境与缓存
+.venv
+venv
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+
+# 敏感环境变量（保留 web/.env 与 web/.env.production 供 Vite 生产构建读取）
+.env
+.env.local
+.env.docker
+.env.*.local
+.env.docker.*
+
+# 运行时数据、测试、文档与 Agent 配置
+data/
+migrations/
+tests/
+documents/
+docs/
+scripts/
+.agents/
+.gemini/
+GEMINI.md
+
+# 前端依赖、构建产物与测试
 web/node_modules
+web/dist
+web/tests
+web/*.tsbuildinfo
+
+# 日志与临时文件
+*.log

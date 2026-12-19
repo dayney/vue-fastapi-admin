@@ -84,3 +84,28 @@ seed: ## 幂等初始化默认超管、菜单、API 与角色种子数据
 .PHONY: seed-sync
 seed-sync: ## 增量同步存量数据库系统菜单、API、字典、参数与内置任务
 	uv run python -m app.seeds.bootstrap --sync-system
+
+# Docker Compose deployment targets
+# ---------------------------------
+
+DOCKER_ENV_FILE ?= .env.docker
+
+.PHONY: docker-build
+docker-build: ## 构建前后端 Docker 镜像
+	docker compose --env-file $(DOCKER_ENV_FILE) build
+
+.PHONY: docker-up
+docker-up: ## 一键校验配置、构建并启动 3 容器编排（db + backend + web）
+	./deploy/deploy.sh --env-file $(DOCKER_ENV_FILE)
+
+.PHONY: docker-down
+docker-down: ## 停止并移除 Docker Compose 容器（保留数据卷）
+	docker compose --env-file $(DOCKER_ENV_FILE) down
+
+.PHONY: docker-logs
+docker-logs: ## 跟踪查看容器实时日志
+	docker compose --env-file $(DOCKER_ENV_FILE) logs -f --tail=100
+
+.PHONY: docker-smoke
+docker-smoke: ## 运行容器化部署全链路冒烟验收测试
+	./deploy/smoke-test.sh --env-file $(DOCKER_ENV_FILE)

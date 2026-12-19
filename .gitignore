@@ -9,6 +9,7 @@ venv/
 migrations/
 
 .env
+.env.docker
 
 .DS_Store
 ._.DS_Store

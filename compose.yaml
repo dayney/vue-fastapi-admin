@@ -1,0 +1,86 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?必须在环境文件中配置 POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?必须在环境文件中配置 POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须在环境文件中配置 POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+      PGTZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      SECRET_KEY: ${SECRET_KEY:?必须在环境文件中配置 SECRET_KEY}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+      DEBUG: ${DEBUG:-false}
+      ENABLE_DOCS: ${ENABLE_DOCS:-false}
+      ENABLE_SCHEDULER: ${ENABLE_SCHEDULER:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-*}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+      RUN_SEED: ${RUN_SEED:-true}
+      SEED_SYNC_SYSTEM: ${SEED_SYNC_SYSTEM:-false}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-20}
+      DB_ECHO: ${DB_ECHO:-false}
+      DB_STATEMENT_CACHE_SIZE: ${DB_STATEMENT_CACHE_SIZE:-100}
+      DB_USE_NULL_POOL: ${DB_USE_NULL_POOL:-false}
+      STORAGE_DIR: ${STORAGE_DIR:-data/uploads}
+      BACKUP_DIR: ${BACKUP_DIR:-data/backups}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - app_data:/opt/vue-fastapi-admin/data
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9999/ready"]
+      interval: 10s
+      timeout: 5s
+      start_period: 25s
+      retries: 6
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 6
+
+volumes:
+  pg_data:
+  app_data:
+
+networks:
+  app_net:
+    driver: bridge

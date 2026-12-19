@@ -45,43 +45,50 @@
 
 ![image](https://github.com/mizhexiaoxiao/vue-fastapi-admin/blob/main/deploy/sample-picture/api.jpg)
 
-### 快速开始
-#### 方法一：dockerhub拉取镜像
+### 快速开始（Docker Compose 生产编排）
+
+项目采用标准 **3 容器解耦编排**（`postgres:16-alpine` + 非 root `backend` + `nginx` 前端静态与反代），单容器单进程、支持优雅停机、在线 `pg_dump` 备份与数据卷持久化。
+
+1. **准备环境变量文件**
 
 ```sh
-docker pull mizhexiaoxiao/vue-fastapi-admin:latest 
-docker run -d --restart=always --name=vue-fastapi-admin -p 9999:80 mizhexiaoxiao/vue-fastapi-admin
+cp .env.docker.example .env.docker
 ```
 
-#### 方法二：dockerfile构建镜像
-##### docker安装(版本17.05+)
+按需编辑 `.env.docker`，务必修改以下必填安全项（可通过 `openssl rand -hex 32` 生成强随机密钥）：
+- `POSTGRES_PASSWORD`：PostgreSQL 数据库强密码
+- `SECRET_KEY`：JWT 与应用签名密钥（生产模式 `DEBUG=false` 下长度至少 32 位，拒绝使用默认值或占位符）
+- `INITIAL_ADMIN_PASSWORD`：首次建库初始化超级管理员 `admin` 的密码（若留空，系统会随机生成 12 位强密码并输出到后端启动日志，不再使用弱口令 `123456`）
+
+2. **一键构建、启动与健康就绪**
 
 ```sh
-yum install -y docker-ce
-systemctl start docker
+./deploy/deploy.sh
+# 或使用 Makefile：
+make docker-up
 ```
 
-##### 构建镜像
+3. **执行全链路冒烟验收**
 
 ```sh
-git clone https://github.com/mizhexiaoxiao/vue-fastapi-admin.git
-cd vue-fastapi-admin
-docker build --no-cache . -t vue-fastapi-admin
+./deploy/smoke-test.sh
+# 或：
+make docker-smoke
 ```
 
-##### 启动容器
+4. **访问入口**
+- 前端页面：http://localhost:8080 （端口由 `.env.docker` 中 `WEB_PORT` 控制）
+- 存活探针：http://localhost:8080/health
+- 就绪探针：http://localhost:8080/ready
+- 账号：`admin`（密码以 `.env.docker` 中 `INITIAL_ADMIN_PASSWORD` 为准；未配置时请查看 `docker compose --env-file .env.docker logs backend` 中的初始随机密码提示）
+
+5. **常用运维命令**
 
 ```sh
-docker run -d --restart=always --name=vue-fastapi-admin -p 9999:80 vue-fastapi-admin
+make docker-logs   # 实时查看容器日志
+make docker-down   # 停止并移除容器（保留数据库与上传/备份命名卷）
+make docker-build  # 仅重新构建前后端镜像
 ```
-
-##### 访问
-
-http://localhost:9999
-
-username：admin
-
-password：123456
 
 ### 本地启动
 #### 后端
