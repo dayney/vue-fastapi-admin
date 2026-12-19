@@ -10,8 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.controllers.dict import dict_data_controller, dict_type_controller
 from app.core.database import get_session
 from app.core.dependency import DependAuth, DependPermission
+from app.core.operate_log import compute_field_diff, record_operate_log
 from app.models.base import orm_to_dict
 from app.models.dict import DictData, DictType
+from app.models.enums import OperateType
 from app.schemas.base import Success, SuccessExtra
 from app.schemas.dicts import DictDataCreate, DictDataUpdate, DictTypeCreate, DictTypeUpdate
 
@@ -64,6 +66,13 @@ async def create_dict_type(
     session: AsyncSession = Depends(get_session),
 ):
     created = await dict_type_controller.create_type(session, obj_in=dict_in)
+    await record_operate_log(
+        session,
+        type="dict",
+        sub_type=OperateType.CREATE,
+        biz_id=created.id,
+        action=f"创建字典类型 {created.name} ({created.type})",
+    )
     await session.commit()
     return Success(msg="Created Successfully", data=orm_to_dict(created))
 
@@ -73,7 +82,18 @@ async def update_dict_type(
     dict_in: DictTypeUpdate,
     session: AsyncSession = Depends(get_session),
 ):
-    await dict_type_controller.update_type(session, obj_in=dict_in)
+    before_obj = await dict_type_controller.get(session, id=dict_in.id)
+    before_snapshot = orm_to_dict(before_obj)
+    updated = await dict_type_controller.update_type(session, obj_in=dict_in)
+    after_snapshot = orm_to_dict(updated)
+    await record_operate_log(
+        session,
+        type="dict",
+        sub_type=OperateType.UPDATE,
+        biz_id=updated.id,
+        action=f"更新字典类型 {updated.name} ({updated.type})",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     return Success(msg="Updated Successfully")
 
@@ -83,7 +103,15 @@ async def delete_dict_type(
     id: int = Query(..., description="字典类型ID"),
     session: AsyncSession = Depends(get_session),
 ):
+    target = await dict_type_controller.get(session, id=id)
     await dict_type_controller.delete_type(session, id=id)
+    await record_operate_log(
+        session,
+        type="dict",
+        sub_type=OperateType.DELETE,
+        biz_id=id,
+        action=f"删除字典类型 {target.name} ({target.type})",
+    )
     await session.commit()
     return Success(msg="Deleted Success")
 
@@ -124,6 +152,13 @@ async def export_dict_types(
             ]
         )
 
+    await record_operate_log(
+        session,
+        type="dict",
+        sub_type=OperateType.EXPORT,
+        action=f"导出字典类型 CSV（{len(rows)} 条）",
+    )
+    await session.commit()
     csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
     return Response(
         content=csv_bytes,
@@ -175,6 +210,13 @@ async def create_dict_data(
     session: AsyncSession = Depends(get_session),
 ):
     created = await dict_data_controller.create_data(session, obj_in=data_in)
+    await record_operate_log(
+        session,
+        type="dict",
+        sub_type=OperateType.CREATE,
+        biz_id=created.id,
+        action=f"创建字典项 {created.dict_type}: {created.label}={created.value}",
+    )
     await session.commit()
     return Success(msg="Created Successfully", data=orm_to_dict(created))
 
@@ -184,7 +226,18 @@ async def update_dict_data(
     data_in: DictDataUpdate,
     session: AsyncSession = Depends(get_session),
 ):
-    await dict_data_controller.update_data(session, obj_in=data_in)
+    before_obj = await dict_data_controller.get(session, id=data_in.id)
+    before_snapshot = orm_to_dict(before_obj)
+    updated = await dict_data_controller.update_data(session, obj_in=data_in)
+    after_snapshot = orm_to_dict(updated)
+    await record_operate_log(
+        session,
+        type="dict",
+        sub_type=OperateType.UPDATE,
+        biz_id=updated.id,
+        action=f"更新字典项 {updated.dict_type}: {updated.label}",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     return Success(msg="Updated Successfully")
 
@@ -194,7 +247,15 @@ async def delete_dict_data(
     id: int = Query(..., description="字典项ID"),
     session: AsyncSession = Depends(get_session),
 ):
+    target = await dict_data_controller.get(session, id=id)
     await dict_data_controller.delete_data(session, id=id)
+    await record_operate_log(
+        session,
+        type="dict",
+        sub_type=OperateType.DELETE,
+        biz_id=id,
+        action=f"删除字典项 {target.dict_type}: {target.label}",
+    )
     await session.commit()
     return Success(msg="Deleted Success")
 

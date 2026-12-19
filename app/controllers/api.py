@@ -28,7 +28,7 @@ class ApiController(CRUDBase[Api, ApiCreate, ApiUpdate]):
     def __init__(self) -> None:
         super().__init__(model=Api)
 
-    async def refresh_api(self, session: AsyncSession) -> None:
+    async def refresh_api(self, session: AsyncSession) -> dict[str, int]:
         """扫描带鉴权依赖的路由，同步删除废弃接口、更新已有接口并新增缺失接口。"""
         from app import app
 
@@ -44,24 +44,32 @@ class ApiController(CRUDBase[Api, ApiCreate, ApiUpdate]):
 
         existing_apis = list((await session.scalars(select(Api))).all())
         existing_map: dict[tuple[str, str], Api] = {}
+        deleted_count = 0
+        updated_count = 0
+        created_count = 0
         for api_obj in existing_apis:
             key = (api_obj.method, api_obj.path)
             if key not in route_apis:
                 logger.debug(f"API Deleted {api_obj.method} {api_obj.path}")
                 await session.delete(api_obj)
+                deleted_count += 1
             else:
                 existing_map[key] = api_obj
 
         for (method, path), (summary, tags) in route_apis.items():
             existing = existing_map.get((method, path))
             if existing is not None:
-                existing.summary = summary
-                existing.tags = tags
+                if existing.summary != summary or existing.tags != tags:
+                    existing.summary = summary
+                    existing.tags = tags
+                    updated_count += 1
             else:
                 logger.debug(f"API Created {method} {path}")
                 session.add(Api(method=method, path=path, summary=summary, tags=tags))
+                created_count += 1
 
         await session.flush()
+        return {"created": created_count, "updated": updated_count, "deleted": deleted_count}
 
 
 api_controller = ApiController()

@@ -85,6 +85,45 @@
             </el-form-item>
 
             <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+              <el-form-item :label="t('views.site.loginWelcome')" prop="loginWelcome">
+                <el-input
+                  v-model="siteForm.loginWelcome"
+                  clearable
+                  :placeholder="t('views.site.loginWelcomePlaceholder')"
+                />
+              </el-form-item>
+              <el-form-item :label="t('views.site.supportContact')" prop="supportContact">
+                <el-input
+                  v-model="siteForm.supportContact"
+                  clearable
+                  :placeholder="t('views.site.supportContactPlaceholder')"
+                />
+              </el-form-item>
+            </div>
+
+            <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
+              <el-form-item :label="t('views.site.defaultLocale')" prop="defaultLocale">
+                <el-select v-model="siteForm.defaultLocale" class="w-full">
+                  <el-option
+                    v-for="item in LOCALE_OPTIONS"
+                    :key="item.value"
+                    :label="t(item.labelKey)"
+                    :value="item.value"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item :label="t('views.site.defaultDark')" prop="defaultDark">
+                <div class="flex flex-wrap items-center gap-3">
+                  <el-switch
+                    :model-value="siteForm.defaultDark"
+                    @change="(val) => (siteForm.defaultDark = Boolean(val))"
+                  />
+                  <span class="text-caption text-fg-secondary">{{ t('views.site.defaultDarkTip') }}</span>
+                </div>
+              </el-form-item>
+            </div>
+
+            <div class="grid grid-cols-1 gap-x-6 md:grid-cols-2">
               <el-form-item
                 v-for="imgField in BRAND_IMAGE_FIELDS"
                 :key="imgField.prop"
@@ -162,6 +201,17 @@
               </div>
             </el-form-item>
 
+            <el-form-item :label="t('views.site.watermarkTemplate')" prop="watermarkTemplate">
+              <div class="flex w-full flex-col gap-1.5">
+                <el-input
+                  v-model="siteForm.watermarkTemplate"
+                  clearable
+                  :placeholder="t('views.site.watermarkTemplatePlaceholder')"
+                />
+                <p class="text-caption text-fg-muted">{{ t('views.site.watermarkTemplateTip') }}</p>
+              </div>
+            </el-form-item>
+
             <el-form-item :label="t('views.site.maintenanceMode')" prop="maintenanceMode">
               <div class="flex w-full flex-col gap-3">
                 <el-switch
@@ -197,6 +247,7 @@ import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
 import ImageUpload from '@/components/upload/ImageUpload.vue'
 import { usePermission } from '@/composables/usePermission'
+import { LOCALE_OPTIONS } from '@/i18n'
 import { useSiteStore } from '@/stores/site'
 import { feedback } from '@/utils/feedback'
 
@@ -253,6 +304,11 @@ interface SiteFormModel {
   policeNumber: string
   userAgreement: string
   privacyPolicy: string
+  loginWelcome: string
+  supportContact: string
+  watermarkTemplate: string
+  defaultLocale: string
+  defaultDark: boolean
   watermarkEnabled: boolean
   maintenanceMode: boolean
   announcementBanner: string
@@ -272,6 +328,11 @@ const SITE_KEY_TO_FIELD: Record<string, keyof SiteFormModel> = {
   'site.police_number': 'policeNumber',
   'site.user_agreement': 'userAgreement',
   'site.privacy_policy': 'privacyPolicy',
+  'site.login_welcome': 'loginWelcome',
+  'site.support_contact': 'supportContact',
+  'site.watermark_template': 'watermarkTemplate',
+  'site.default_locale': 'defaultLocale',
+  'site.default_dark': 'defaultDark',
   'site.watermark_enabled': 'watermarkEnabled',
   'site.maintenance_mode': 'maintenanceMode',
   'site.announcement_banner': 'announcementBanner',
@@ -301,6 +362,11 @@ const siteForm = reactive<SiteFormModel>({
   policeNumber: '',
   userAgreement: '',
   privacyPolicy: '',
+  loginWelcome: '',
+  supportContact: '',
+  watermarkTemplate: '',
+  defaultLocale: 'zh-CN',
+  defaultDark: false,
   watermarkEnabled: false,
   maintenanceMode: false,
   announcementBanner: '',
@@ -316,7 +382,7 @@ function applyFetchedConfigs(items: SiteConfigItem[]): void {
   for (const item of items) {
     const field = SITE_KEY_TO_FIELD[item.config_key]
     if (!field) continue
-    if (field === 'watermarkEnabled' || field === 'maintenanceMode') {
+    if (field === 'watermarkEnabled' || field === 'maintenanceMode' || field === 'defaultDark') {
       siteForm[field] = item.value.trim().toLowerCase() === 'true'
     } else {
       siteForm[field] = item.value

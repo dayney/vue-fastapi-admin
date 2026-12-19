@@ -142,6 +142,7 @@ const footerItems = computed(() =>
     siteStore.siteConfig.copyright,
     siteStore.siteConfig.icpNumber,
     siteStore.siteConfig.policeNumber,
+    siteStore.siteConfig.supportContact,
   ].filter(Boolean),
 )
 

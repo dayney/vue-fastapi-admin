@@ -12,7 +12,7 @@ from app.core.data_scope import build_data_scope_filter, invalidate_permission_c
 from app.core.database import get_session
 from app.core.dependency import DependAuth
 from app.core.masking import has_sensitive_view_perm, mask_email, mask_phone
-from app.core.operate_log import record_operate_log
+from app.core.operate_log import compute_field_diff, record_operate_log
 from app.models.admin import Dept, User
 from app.models.base import orm_to_dict
 from app.models.enums import CommonStatus, OperateType
@@ -124,6 +124,13 @@ async def create_user(
     await user_controller.update_roles(session, new_user, user_in.role_ids or [])
     if user_in.post_ids:
         await user_controller.update_posts(session, new_user, user_in.post_ids)
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.CREATE,
+        biz_id=new_user.id,
+        action=f"创建用户 {new_user.username}",
+    )
     await session.commit()
     return Success(msg="Created Successfully")
 
@@ -146,6 +153,7 @@ async def update_user(
         if await _count_active_superusers(session) <= 1:
             raise HTTPException(status_code=400, detail="不能停用或降级最后一个处于启用状态的超级管理员")
 
+    before_snapshot = orm_to_dict(target_user, exclude_fields=["password"])
     user = await user_controller.update(session, id=user_in.id, obj_in=user_in)
     if will_disable:
         user.token_version = (user.token_version or 1) + 1
@@ -154,6 +162,16 @@ async def update_user(
         await user_controller.update_roles(session, user, user_in.role_ids)
     if user_in.post_ids is not None:
         await user_controller.update_posts(session, user, user_in.post_ids)
+    await session.refresh(user)
+    after_snapshot = orm_to_dict(user, exclude_fields=["password"])
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.UPDATE,
+        biz_id=user.id,
+        action=f"更新用户 {user.username}",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     invalidate_permission_cache()
     return Success(msg="Updated Successfully")
@@ -175,6 +193,13 @@ async def delete_user(
 
     await revoke_user_sessions(session, user_id=user_id)
     await user_controller.remove(session, id=user_id)
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.DELETE,
+        biz_id=user_id,
+        action=f"删除用户 {target_user.username}",
+    )
     await session.commit()
     invalidate_permission_cache()
     return Success(msg="Deleted Successfully")

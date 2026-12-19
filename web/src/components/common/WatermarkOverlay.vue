@@ -41,6 +41,16 @@ const isEnabled = computed(() =>
 
 const watermarkText = computed(() => {
   if (props.text) return props.text
+  const template = siteStore.siteConfig.watermarkTemplate.trim()
+  if (template) {
+    const rendered = template
+      .replaceAll('{username}', userStore.name)
+      .replaceAll('{alias}', userStore.nickname || userStore.name)
+      .replaceAll('{site_name}', siteStore.siteConfig.name || siteStore.siteConfig.shortName)
+      .replace(/\s+/g, ' ')
+      .trim()
+    if (rendered) return rendered
+  }
   if (userStore.nickname && userStore.name) {
     return `${userStore.nickname} (${userStore.name})`
   }

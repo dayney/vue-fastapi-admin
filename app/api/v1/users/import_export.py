@@ -16,8 +16,9 @@ from app.core.ctx import CTX_USER_ID
 from app.core.data_scope import build_data_scope_filter, invalidate_permission_cache
 from app.core.database import get_session
 from app.core.dependency import DependAuth
+from app.core.operate_log import record_operate_log
 from app.models.admin import Dept, Role, User
-from app.models.enums import CommonStatus, UserSex
+from app.models.enums import CommonStatus, OperateType, UserSex
 from app.models.post import Post
 from app.schemas.base import Success
 from app.settings.config import settings
@@ -233,6 +234,13 @@ async def batch_update_user_status(
         if current_user_id is not None:
             user.updated_by = current_user_id
 
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.UPDATE,
+        action=f"批量更新 {len(target_users)} 名用户状态为 {int(body.status)}",
+        extra={"user_ids": [u.id for u in target_users], "status": int(body.status)},
+    )
     await session.commit()
     return Success(msg="Updated Successfully", data={"updated_count": len(target_users)})
 
@@ -253,6 +261,13 @@ async def batch_delete_users(
         if current_user_id is not None:
             user.updated_by = current_user_id
 
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.DELETE,
+        action=f"批量删除 {len(target_users)} 名用户",
+        extra={"user_ids": [u.id for u in target_users]},
+    )
     await session.commit()
     invalidate_permission_cache()
     return Success(msg="Deleted Successfully", data={"deleted_count": len(target_users)})
@@ -344,6 +359,13 @@ async def import_users_csv(
             fail_count += 1
             errors.append({"row": row_num, "message": str(exc)})
 
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.IMPORT,
+        action=f"CSV 批量导入用户：总计 {total} 条，成功 {success_count} 条，失败 {fail_count} 条",
+        extra={"total": total, "success_count": success_count, "fail_count": fail_count},
+    )
     await session.commit()
     return Success(
         msg="导入完成",
@@ -421,6 +443,13 @@ async def export_users_csv(
             ]
         )
 
+    await record_operate_log(
+        session,
+        type="user",
+        sub_type=OperateType.EXPORT,
+        action=f"导出用户列表 CSV（{len(users)} 条）",
+    )
+    await session.commit()
     return Response(
         content=buf.getvalue().encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",

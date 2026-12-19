@@ -7,7 +7,9 @@ from app.controllers.notice import notice_controller
 from app.core.ctx import CTX_USER_ID
 from app.core.database import get_session
 from app.core.dependency import DependAuth, DependPermission
+from app.core.operate_log import record_operate_log
 from app.models.base import orm_to_dict
+from app.models.enums import OperateType
 from app.models.notice import Notice
 from app.schemas.base import Success, SuccessExtra
 from app.schemas.notices import NoticeCreate, NoticePublishIn, NoticeUpdate
@@ -77,7 +79,15 @@ async def delete_notice(
     id: int = Query(..., description="公告ID"),
     session: AsyncSession = Depends(get_session),
 ):
+    notice = await notice_controller.get(session, id=id)
     await notice_controller.remove(session, id=id)
+    await record_operate_log(
+        session,
+        type="notice",
+        sub_type=OperateType.DELETE,
+        biz_id=id,
+        action=f"删除公告 {notice.title}",
+    )
     await session.commit()
     return Success(msg="Deleted Success")
 
@@ -88,6 +98,14 @@ async def publish_notice(
     session: AsyncSession = Depends(get_session),
 ):
     notice, target_count = await notice_controller.publish_notice(session, req_in=req_in)
+    await record_operate_log(
+        session,
+        type="notice",
+        sub_type=OperateType.OTHER,
+        biz_id=notice.id,
+        action=f"发布公告 {notice.title}（推送 {target_count} 人）",
+        extra={"target_scope": notice.target_scope, "target_count": target_count},
+    )
     await session.commit()
     return Success(
         msg="发布成功",

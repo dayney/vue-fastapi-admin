@@ -13,6 +13,9 @@ migrations/
 .DS_Store
 ._.DS_Store
 
+# Runtime upload & backup storage
+data/
+
 # AI docs & guide (managed in monorepo-docs)
 docs
 docs/

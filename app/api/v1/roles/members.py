@@ -9,9 +9,10 @@ from app.controllers.role import role_controller
 from app.core.ctx import CTX_USER_ID
 from app.core.data_scope import invalidate_permission_cache
 from app.core.database import get_session
+from app.core.operate_log import compute_field_diff, record_operate_log
 from app.models.admin import Dept, User, user_role
 from app.models.base import orm_to_dict
-from app.models.enums import DataScope
+from app.models.enums import DataScope, OperateType
 from app.schemas.base import Success, SuccessExtra
 
 router = APIRouter()
@@ -38,6 +39,7 @@ async def update_role_data_scope(
     session: AsyncSession = Depends(get_session),
 ):
     role_obj = await role_controller.get(session, id=body.role_id)
+    before_snapshot = orm_to_dict(role_obj)
 
     if body.data_scope == DataScope.CUSTOM:
         unique_dept_ids = list(dict.fromkeys(body.data_scope_dept_ids or []))
@@ -61,6 +63,17 @@ async def update_role_data_scope(
     if current_user_id is not None:
         role_obj.updated_by = current_user_id
 
+    await session.flush()
+    await session.refresh(role_obj)
+    after_snapshot = orm_to_dict(role_obj)
+    await record_operate_log(
+        session,
+        type="role",
+        sub_type=OperateType.GRANT,
+        biz_id=role_obj.id,
+        action=f"更新角色 {role_obj.name} 数据权限范围为 {int(body.data_scope)}",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     await session.refresh(role_obj)
     return Success(msg="Updated Successfully", data=orm_to_dict(role_obj))
@@ -142,6 +155,14 @@ async def add_role_members(
     to_add = [uid for uid in unique_user_ids if uid not in bound_user_ids]
     if to_add:
         await session.execute(insert(user_role), [{"user_id": uid, "role_id": body.role_id} for uid in to_add])
+    await record_operate_log(
+        session,
+        type="role",
+        sub_type=OperateType.GRANT,
+        biz_id=body.role_id,
+        action=f"角色(id={body.role_id})批量绑定 {len(to_add)} 名成员",
+        extra={"user_ids": to_add},
+    )
     await session.commit()
     invalidate_permission_cache()
     return Success(msg="添加成功", data={"added_count": len(to_add)})
@@ -161,6 +182,15 @@ async def remove_role_members(
             user_role.c.user_id.in_(unique_user_ids),
         )
     )
+    removed_count = int(result.rowcount or 0)
+    await record_operate_log(
+        session,
+        type="role",
+        sub_type=OperateType.GRANT,
+        biz_id=body.role_id,
+        action=f"角色(id={body.role_id})批量移除 {removed_count} 名成员",
+        extra={"user_ids": unique_user_ids},
+    )
     await session.commit()
     invalidate_permission_cache()
-    return Success(msg="移除成功", data={"removed_count": int(result.rowcount or 0)})
+    return Success(msg="移除成功", data={"removed_count": removed_count})

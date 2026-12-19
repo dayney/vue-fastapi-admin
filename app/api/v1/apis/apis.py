@@ -90,7 +90,7 @@ async def delete_api(
 
 @router.post("/refresh", summary="刷新API列表")
 async def refresh_api(session: AsyncSession = Depends(get_session)):
-    await api_controller.refresh_api(session)
+    summary_stats = await api_controller.refresh_api(session)
     await session.commit()
     invalidate_permission_cache()
-    return Success(msg="OK")
+    return Success(msg="OK", data=summary_stats)

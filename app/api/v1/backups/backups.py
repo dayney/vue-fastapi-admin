@@ -9,9 +9,10 @@ from app.controllers.backup import backup_controller
 from app.core.ctx import CTX_USER_ID
 from app.core.database import get_session
 from app.core.dependency import AuthControl, DependPermission
+from app.core.operate_log import record_operate_log
 from app.models.admin import User
 from app.models.base import orm_to_dict
-from app.models.enums import BackupStatus
+from app.models.enums import BackupStatus, OperateType
 from app.models.job import DbBackup
 from app.schemas.backups import BackupCreateIn
 from app.schemas.base import Fail, Success, SuccessExtra
@@ -60,6 +61,14 @@ async def create_backup(
         include_uploads=req_in.include_uploads,
         created_by=user_id,
     )
+    await record_operate_log(
+        session,
+        type="backup",
+        sub_type=OperateType.CREATE,
+        biz_id=backup.id,
+        action=f"手动备份数据库 {backup.filename}",
+        success=backup.status == BackupStatus.SUCCESS.value,
+    )
     await session.commit()
     if backup.status == BackupStatus.FAILED.value:
         return Fail(code=500, msg=f"数据库备份失败: {backup.error_msg}", data=orm_to_dict(backup))
@@ -92,6 +101,17 @@ async def download_backup(
     if not file_path.is_file():
         raise HTTPException(status_code=404, detail="备份物理文件不存在或已被清理")
 
+    await record_operate_log(
+        session,
+        type="backup",
+        sub_type=OperateType.EXPORT,
+        biz_id=backup.id,
+        action=f"下载数据库备份 {backup.filename}",
+        user_id=current_user.id,
+        username=current_user.username,
+    )
+    await session.commit()
+
     return FileResponse(
         path=str(file_path),
         filename=backup.filename,
@@ -104,7 +124,15 @@ async def delete_backup(
     id: int = Query(..., description="备份ID"),
     session: AsyncSession = Depends(get_session),
 ):
+    backup = await backup_controller.get(session, id=id)
     await backup_controller.delete_backup(session, backup_id=id)
+    await record_operate_log(
+        session,
+        type="backup",
+        sub_type=OperateType.DELETE,
+        biz_id=id,
+        action=f"删除数据库备份 {backup.filename}",
+    )
     await session.commit()
     return Success(msg="Deleted Success")
 

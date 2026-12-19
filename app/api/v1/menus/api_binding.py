@@ -6,8 +6,10 @@ from sqlalchemy.orm import selectinload
 from app.controllers.menu import menu_controller
 from app.core.data_scope import get_user_effective_apis, invalidate_permission_cache
 from app.core.database import get_session
+from app.core.operate_log import record_operate_log
 from app.models.admin import Menu
 from app.models.base import orm_to_dict
+from app.models.enums import OperateType
 from app.schemas.base import Success
 
 router = APIRouter()
@@ -50,6 +52,14 @@ async def bind_menu_apis(
 ):
     menu_obj = await menu_controller.get(session, id=body.menu_id, options=(selectinload(Menu.apis),))
     await menu_controller.bind_apis(session, menu_obj, body.api_ids)
+    await record_operate_log(
+        session,
+        type="menu",
+        sub_type=OperateType.GRANT,
+        biz_id=menu_obj.id,
+        action=f"绑定菜单/控件 {menu_obj.name} 关联 API（{len(body.api_ids)} 个）",
+        extra={"api_ids": body.api_ids},
+    )
     await session.commit()
     invalidate_permission_cache()
     bound_ids = [api.id for api in menu_obj.apis]

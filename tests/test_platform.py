@@ -24,7 +24,19 @@ from app.core.storage import LocalStorage, local_storage
 from app.models.admin import User
 from app.models.config import SysConfig
 from app.models.dict import DictData, DictType
-from app.models.enums import CommonStatus
+from app.models.enums import (
+    BackupStatus,
+    CommonStatus,
+    ConfigValueType,
+    DataScope,
+    JobStatus,
+    LoginResult,
+    LoginType,
+    MenuType,
+    NoticeType,
+    OperateType,
+    UserSex,
+)
 from app.models.file import FileRecord
 from app.settings.config import settings
 from tests.conftest import TEST_ADMIN_PASSWORD, reset_test_database, seed_test_database
@@ -690,3 +702,26 @@ class TestPlatformModules(unittest.TestCase):
             self.client.get(f"/api/v1/file/download/{priv_id}", headers=self.admin_headers).status_code,
             404,
         )
+
+    def test_05_builtin_dicts_match_python_enums(self) -> None:
+        """校验 11 组内置数据字典键值集合与 Python 枚举定义 100% 一致。"""
+        expected_enum_map = {
+            "common_status": {str(m.value) for m in CommonStatus},
+            "system_user_sex": {str(m.value) for m in UserSex},
+            "system_menu_type": {str(m.value) for m in MenuType},
+            "system_data_scope": {str(m.value) for m in DataScope},
+            "system_notice_type": {str(m.value) for m in NoticeType},
+            "system_login_type": {str(m.value) for m in LoginType},
+            "system_login_result": {str(m.value) for m in LoginResult},
+            "system_operate_type": {str(m.value) for m in OperateType},
+            "infra_job_status": {str(m.value) for m in JobStatus},
+            "infra_backup_status": {str(m.value) for m in BackupStatus},
+            "infra_config_type": {str(m.value) for m in ConfigValueType},
+        }
+        resp = self.client.get("/api/v1/dict/data/all", headers=self.admin_headers)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        dict_map = resp.json()["data"]
+        for dict_type, expected_values in expected_enum_map.items():
+            self.assertIn(dict_type, dict_map)
+            actual_values = {str(item["value"]) for item in dict_map[dict_type]}
+            self.assertEqual(actual_values, expected_values, f"字典 {dict_type} 与枚举不一致")

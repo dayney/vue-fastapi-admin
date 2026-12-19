@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -186,11 +186,18 @@ async def login_access_token(
     )
     await session.commit()
 
+    expire_days = int(await get_security_config(session, "security.password_expire_days"))
+    must_change = bool(user.must_change_password)
+    if not must_change and expire_days > 0:
+        anchor_time = user.password_updated_at or user.created_at
+        if anchor_time is not None and anchor_time + timedelta(days=expire_days) <= datetime.now(timezone.utc):
+            must_change = True
+
     data = LoginJWTOut(
         access_token=access_token,
         refresh_token=refresh_token,
         username=user.username,
-        must_change_password=bool(user.must_change_password),
+        must_change_password=must_change,
     )
     return Success(data=data.model_dump())
 

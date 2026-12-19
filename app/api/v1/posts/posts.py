@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.controllers.post import post_controller
 from app.core.database import get_session
 from app.core.dependency import DependAuth
+from app.core.operate_log import compute_field_diff, record_operate_log
 from app.models.base import orm_to_dict
-from app.models.enums import CommonStatus
+from app.models.enums import CommonStatus, OperateType
 from app.models.post import Post
 from app.schemas.base import Success, SuccessExtra
 from app.schemas.posts import PostCreate, PostUpdate
@@ -75,7 +76,14 @@ async def create_post(
         raise HTTPException(status_code=400, detail=f"岗位编码 '{post_in.code}' 已存在")
     if await post_controller.is_name_exist(session, post_in.name):
         raise HTTPException(status_code=400, detail=f"岗位名称 '{post_in.name}' 已存在")
-    await post_controller.create(session, obj_in=post_in)
+    created = await post_controller.create(session, obj_in=post_in)
+    await record_operate_log(
+        session,
+        type="post",
+        sub_type=OperateType.CREATE,
+        biz_id=created.id,
+        action=f"创建岗位 {created.name} ({created.code})",
+    )
     await session.commit()
     return Success(msg="Created Successfully")
 
@@ -85,12 +93,22 @@ async def update_post(
     post_in: PostUpdate,
     session: AsyncSession = Depends(get_session),
 ):
-    await post_controller.get(session, id=post_in.id)
+    existing = await post_controller.get(session, id=post_in.id)
+    before_snapshot = orm_to_dict(existing)
     if post_in.code is not None and await post_controller.is_code_exist(session, post_in.code, exclude_id=post_in.id):
         raise HTTPException(status_code=400, detail=f"岗位编码 '{post_in.code}' 已存在")
     if post_in.name is not None and await post_controller.is_name_exist(session, post_in.name, exclude_id=post_in.id):
         raise HTTPException(status_code=400, detail=f"岗位名称 '{post_in.name}' 已存在")
-    await post_controller.update(session, id=post_in.id, obj_in=post_in)
+    updated = await post_controller.update(session, id=post_in.id, obj_in=post_in)
+    after_snapshot = orm_to_dict(updated)
+    await record_operate_log(
+        session,
+        type="post",
+        sub_type=OperateType.UPDATE,
+        biz_id=updated.id,
+        action=f"更新岗位 {updated.name}",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     return Success(msg="Updated Successfully")
 
@@ -100,7 +118,15 @@ async def delete_post(
     id: int = Query(..., description="岗位ID"),
     session: AsyncSession = Depends(get_session),
 ):
+    post_obj = await post_controller.get(session, id=id)
     await post_controller.delete_post(session, post_id=id)
+    await record_operate_log(
+        session,
+        type="post",
+        sub_type=OperateType.DELETE,
+        biz_id=id,
+        action=f"删除岗位 {post_obj.name}",
+    )
     await session.commit()
     return Success(msg="Deleted Success")
 
@@ -123,6 +149,13 @@ async def export_posts(
         created_at_str = post.created_at.strftime(settings.DATETIME_FORMAT) if post.created_at else ""
         writer.writerow([post.id, post.code, post.name, post.sort, status_text, post.remark or "", created_at_str])
 
+    await record_operate_log(
+        session,
+        type="post",
+        sub_type=OperateType.EXPORT,
+        action=f"导出岗位列表 CSV（{len(posts)} 条）",
+    )
+    await session.commit()
     return Response(
         content=buf.getvalue().encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",

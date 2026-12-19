@@ -1123,3 +1123,65 @@ class TestSecurityLogAndMonitor(unittest.TestCase):
         finally:
             self.client.portal.call(self._set_config, "security.ip_blacklist", old_black)
             self.client.portal.call(self._set_config, "security.ip_whitelist", old_white)
+
+    def test_10_password_expiration_and_dept_operate_log_diff(self):
+        async def _set_admin_pwd_updated_at(dt: datetime | None) -> datetime | None:
+            async with database.AsyncSessionLocal() as session:
+                admin = await session.scalar(select(User).where(User.username == "admin"))
+                assert admin is not None
+                prev = admin.password_updated_at
+                admin.password_updated_at = dt
+                await session.commit()
+                return prev
+
+        old_expire = self.client.portal.call(self._set_config, "security.password_expire_days", "30")
+        prev_pwd_ts = self.client.portal.call(
+            _set_admin_pwd_updated_at, datetime.now(timezone.utc) - timedelta(days=31)
+        )
+        try:
+            login_resp = self.client.post(
+                "/api/v1/base/access_token",
+                json={"username": "admin", "password": TEST_ADMIN_PASSWORD},
+            )
+            self.assertEqual(login_resp.status_code, 200, login_resp.text)
+            self.assertTrue(login_resp.json()["data"]["must_change_password"])
+        finally:
+            self.client.portal.call(self._set_config, "security.password_expire_days", old_expire)
+            self.client.portal.call(_set_admin_pwd_updated_at, prev_pwd_ts)
+
+        # 验证部门更新操作日志记录 before/after diff
+        headers = self.admin_headers
+        create_resp = self.client.post(
+            "/api/v1/dept/create",
+            json={"name": "日志差异测试部", "desc": "before-desc", "sort": 9, "parent_id": 0},
+            headers=headers,
+        )
+        self.assertEqual(create_resp.status_code, 200, create_resp.text)
+
+        async def _get_dept_id() -> int:
+            async with database.AsyncSessionLocal() as session:
+                dept = await session.scalar(select(Dept).where(Dept.name == "日志差异测试部"))
+                assert dept is not None
+                return int(dept.id)
+
+        dept_id = self.client.portal.call(_get_dept_id)
+        try:
+            upd_resp = self.client.post(
+                "/api/v1/dept/update",
+                json={"id": dept_id, "desc": "after-desc"},
+                headers=headers,
+            )
+            self.assertEqual(upd_resp.status_code, 200, upd_resp.text)
+
+            op_resp = self.client.get(
+                "/api/v1/operatelog/list",
+                params={"type": "dept", "sub_type": OperateType.UPDATE.value},
+                headers=headers,
+            )
+            self.assertEqual(op_resp.status_code, 200, op_resp.text)
+            items = op_resp.json()["data"]
+            matched = [row for row in items if str(row.get("biz_id")) == str(dept_id)]
+            self.assertTrue(matched, "未找到部门更新的 OperateLog")
+            self.assertEqual(matched[0]["extra"]["changes"]["desc"], {"old": "before-desc", "new": "after-desc"})
+        finally:
+            self.client.delete("/api/v1/dept/delete", params={"dept_id": dept_id}, headers=headers)

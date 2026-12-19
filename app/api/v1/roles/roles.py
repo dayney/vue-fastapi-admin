@@ -8,8 +8,10 @@ from sqlalchemy.orm import selectinload
 from app.controllers import role_controller
 from app.core.data_scope import invalidate_permission_cache
 from app.core.database import get_session
+from app.core.operate_log import compute_field_diff, record_operate_log
 from app.models.admin import Role
 from app.models.base import orm_to_dict
+from app.models.enums import OperateType
 from app.schemas.base import Success, SuccessExtra
 from app.schemas.roles import RoleCreate, RoleUpdate, RoleUpdateMenusApis
 
@@ -65,7 +67,14 @@ async def create_role(
         )
     if role_in.code and await role_controller.is_code_exist(session, code=role_in.code):
         raise HTTPException(status_code=400, detail=f"角色编码 '{role_in.code}' 已存在")
-    await role_controller.create(session, obj_in=role_in)
+    created = await role_controller.create(session, obj_in=role_in)
+    await record_operate_log(
+        session,
+        type="role",
+        sub_type=OperateType.CREATE,
+        biz_id=created.id,
+        action=f"创建角色 {created.name}",
+    )
     await session.commit()
     return Success(msg="Created Successfully")
 
@@ -85,7 +94,17 @@ async def update_role(
     ):
         raise HTTPException(status_code=400, detail=f"角色编码 '{role_in.code}' 已存在")
 
-    await role_controller.update(session, id=role_in.id, obj_in=role_in)
+    before_snapshot = orm_to_dict(role_obj)
+    updated = await role_controller.update(session, id=role_in.id, obj_in=role_in)
+    after_snapshot = orm_to_dict(updated)
+    await record_operate_log(
+        session,
+        type="role",
+        sub_type=OperateType.UPDATE,
+        biz_id=updated.id,
+        action=f"更新角色 {updated.name}",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     invalidate_permission_cache()
     return Success(msg="Updated Successfully")
@@ -100,6 +119,13 @@ async def delete_role(
     if role_obj.is_builtin:
         raise HTTPException(status_code=400, detail="内置角色不允许删除")
     await role_controller.remove(session, id=role_id)
+    await record_operate_log(
+        session,
+        type="role",
+        sub_type=OperateType.DELETE,
+        biz_id=role_id,
+        action=f"删除角色 {role_obj.name}",
+    )
     await session.commit()
     invalidate_permission_cache()
     return Success(msg="Deleted Success")
@@ -135,5 +161,14 @@ async def update_role_authorized(
         menu_ids=role_in.menu_ids,
         api_infos=role_in.api_infos,
     )
+    await record_operate_log(
+        session,
+        type="role",
+        sub_type=OperateType.GRANT,
+        biz_id=role_obj.id,
+        action=f"更新角色 {role_obj.name} 菜单与接口权限",
+        extra={"menu_count": len(role_in.menu_ids), "api_count": len(role_in.api_infos)},
+    )
+    await session.commit()
     invalidate_permission_cache()
     return Success(msg="Updated Successfully")

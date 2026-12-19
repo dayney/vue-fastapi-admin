@@ -8,8 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.controllers.job import job_controller
 from app.core.database import get_session
 from app.core.dependency import DependPermission
+from app.core.operate_log import compute_field_diff, record_operate_log
 from app.core.scheduler import get_available_handlers, next_run_time
 from app.models.base import orm_to_dict
+from app.models.enums import OperateType
 from app.models.job import ScheduledJob
 from app.schemas.base import Success, SuccessExtra
 from app.schemas.jobs import JobCreate, JobRunIn, JobToggleStatusIn, JobUpdate
@@ -67,6 +69,13 @@ async def create_job(
     session: AsyncSession = Depends(get_session),
 ):
     job = await job_controller.create_job(session, obj_in=job_in)
+    await record_operate_log(
+        session,
+        type="job",
+        sub_type=OperateType.CREATE,
+        biz_id=job.id,
+        action=f"创建定时任务 {job.name} ({job.handler_name})",
+    )
     await session.commit()
     return Success(msg="Created Successfully", data=orm_to_dict(job))
 
@@ -76,7 +85,18 @@ async def update_job(
     job_in: JobUpdate,
     session: AsyncSession = Depends(get_session),
 ):
+    before_obj = await job_controller.get(session, id=job_in.id)
+    before_snapshot = orm_to_dict(before_obj)
     job = await job_controller.update_job(session, obj_in=job_in)
+    after_snapshot = orm_to_dict(job)
+    await record_operate_log(
+        session,
+        type="job",
+        sub_type=OperateType.UPDATE,
+        biz_id=job.id,
+        action=f"更新定时任务 {job.name}",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     return Success(msg="Update Successfully", data=orm_to_dict(job))
 
@@ -97,6 +117,14 @@ async def run_job(
     session: AsyncSession = Depends(get_session),
 ):
     job_log = await job_controller.run_job_now(session, job_id=req_in.id)
+    await record_operate_log(
+        session,
+        type="job",
+        sub_type=OperateType.OTHER,
+        biz_id=req_in.id,
+        action=f"手动执行定时任务(id={req_in.id}, handler={job_log.handler_name})",
+    )
+    await session.commit()
     return Success(msg="任务执行完成", data=orm_to_dict(job_log))
 
 
@@ -105,7 +133,15 @@ async def delete_job(
     id: int = Query(..., description="任务ID"),
     session: AsyncSession = Depends(get_session),
 ):
+    job = await job_controller.get(session, id=id)
     await job_controller.remove(session, id=id)
+    await record_operate_log(
+        session,
+        type="job",
+        sub_type=OperateType.DELETE,
+        biz_id=id,
+        action=f"删除定时任务 {job.name}",
+    )
     await session.commit()
     return Success(msg="Deleted Success")
 

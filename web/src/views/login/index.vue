@@ -81,7 +81,9 @@
           </div>
 
           <h1 class="text-display font-bold text-fg">{{ t('views.login.loginBtn') }}</h1>
-          <p class="mt-1.5 text-body text-fg-secondary">{{ t('views.login.welcomeBack') }}</p>
+          <p class="mt-1.5 text-body text-fg-secondary">
+            {{ siteConfig.loginWelcome || t('views.login.welcomeBack') }}
+          </p>
 
           <el-alert
             v-if="siteConfig.maintenanceMode"
@@ -306,7 +308,12 @@ const activeLogo = computed(() =>
   appStore.isDark ? siteConfig.value.logoDark || siteConfig.value.logo : siteConfig.value.logo,
 )
 const footerMetaItems = computed(() =>
-  [siteConfig.value.copyright, siteConfig.value.icpNumber, siteConfig.value.policeNumber].filter(Boolean),
+  [
+    siteConfig.value.copyright,
+    siteConfig.value.icpNumber,
+    siteConfig.value.policeNumber,
+    siteConfig.value.supportContact,
+  ].filter(Boolean),
 )
 
 type LegalDocType = 'agreement' | 'privacy'

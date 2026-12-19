@@ -7,9 +7,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.controllers.menu import menu_controller
 from app.core.data_scope import invalidate_permission_cache
 from app.core.database import get_session
+from app.core.operate_log import compute_field_diff, record_operate_log
 from app.models.admin import Menu
 from app.models.base import orm_to_dict
-from app.models.enums import MenuType
+from app.models.enums import MenuType, OperateType
 from app.schemas.base import Fail, Success, SuccessExtra
 from app.schemas.menus import MenuCreate, MenuUpdate
 
@@ -62,6 +63,13 @@ async def create_menu(
     menu_obj = await menu_controller.create(session, obj_in=menu_data)
     if menu_in.api_ids:
         await menu_controller.bind_apis(session, menu_obj, menu_in.api_ids)
+    await record_operate_log(
+        session,
+        type="menu",
+        sub_type=OperateType.CREATE,
+        biz_id=menu_obj.id,
+        action=f"创建菜单/控件 {menu_obj.name}",
+    )
     await session.commit()
     if menu_in.api_ids:
         invalidate_permission_cache()
@@ -120,9 +128,20 @@ async def update_menu(
         component=merged_component,
         exclude_id=menu_in.id,
     )
+    before_snapshot = orm_to_dict(existing)
     menu_obj = await menu_controller.update(session, id=menu_in.id, obj_in=update_data)
     if menu_in.api_ids is not None:
         await menu_controller.bind_apis(session, menu_obj, menu_in.api_ids)
+        await session.refresh(menu_obj)
+    after_snapshot = orm_to_dict(menu_obj)
+    await record_operate_log(
+        session,
+        type="menu",
+        sub_type=OperateType.UPDATE,
+        biz_id=menu_obj.id,
+        action=f"更新菜单/控件 {menu_obj.name}",
+        extra=compute_field_diff(before_snapshot, after_snapshot),
+    )
     await session.commit()
     invalidate_permission_cache()
     return Success(msg="Updated Success")
@@ -140,5 +159,13 @@ async def delete_menu(
     if child_menu_count:
         return Fail(msg="Cannot delete a menu with child menus")
     await menu_controller.remove_menu(session, id=id)
+    await record_operate_log(
+        session,
+        type="menu",
+        sub_type=OperateType.DELETE,
+        biz_id=id,
+        action=f"删除菜单/控件 {menu_obj.name}",
+    )
+    await session.commit()
     invalidate_permission_cache()
     return Success(msg="Deleted Success")

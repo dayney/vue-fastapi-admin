@@ -9,6 +9,7 @@ from app.core.ctx import CTX_USER_ID
 from app.core.database import get_session
 from app.core.dependency import DependAuth, DependPermission
 from app.core.exceptions import NotFoundError
+from app.core.rate_limit import rate_limit
 from app.core.storage import local_storage
 from app.models.base import orm_to_dict
 from app.models.file import FileRecord
@@ -18,7 +19,7 @@ from app.schemas.files import FileAvatarOut
 router = APIRouter()
 
 
-@router.post("/upload", summary="上传文件", dependencies=[DependPermission])
+@router.post("/upload", summary="上传文件", dependencies=[DependPermission, rate_limit("file_upload", 60, 60)])
 async def upload_file(
     file: UploadFile = File(..., description="上传文件"),
     is_public: bool = Form(False, description="是否公开访问"),
@@ -119,7 +120,7 @@ async def delete_file(
     return Success(msg="Deleted Success")
 
 
-@router.post("/avatar", summary="上传用户头像", dependencies=[DependAuth])
+@router.post("/avatar", summary="上传用户头像", dependencies=[DependAuth, rate_limit("file_upload", 60, 60)])
 async def upload_avatar(
     file: UploadFile = File(..., description="头像图片"),
     session: AsyncSession = Depends(get_session),

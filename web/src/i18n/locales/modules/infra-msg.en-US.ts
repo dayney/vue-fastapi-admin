@@ -13,6 +13,7 @@ export default {
       emptyUnread: 'No unread messages',
       emptyAll: 'No messages yet',
       totalHint: '{total} messages total',
+      viewAll: 'View all messages',
     },
   },
   views: {

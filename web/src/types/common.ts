@@ -38,6 +38,11 @@ export interface SiteConfigState {
   policeNumber: string
   userAgreement: string
   privacyPolicy: string
+  loginWelcome: string
+  supportContact: string
+  watermarkTemplate: string
+  defaultLocale: string
+  defaultDark: boolean
   watermarkEnabled: boolean
   maintenanceMode: boolean
   announcementBanner: string

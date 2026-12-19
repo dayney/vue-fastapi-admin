@@ -13,6 +13,7 @@ export default {
       emptyUnread: '暂无未读消息',
       emptyAll: '暂无站内消息',
       totalHint: '共 {total} 条消息',
+      viewAll: '查看全部消息',
     },
   },
   views: {

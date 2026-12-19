@@ -1,5 +1,6 @@
 <template>
   <el-popover
+    v-model:visible="popoverVisible"
     placement="bottom-end"
     :width="380"
     trigger="click"
@@ -111,15 +112,20 @@
         </div>
       </div>
 
-      <!-- 底部总数与刷新 -->
+      <!-- 底部总数、查看全部与刷新 -->
       <div class="flex items-center justify-between border-t border-border-subtle pt-2">
         <span class="text-caption text-fg-muted">
           {{ t('components.messageBell.totalHint', { total }) }}
         </span>
-        <el-button type="primary" link size="small" :loading="loading" @click="loadMessages">
-          <AppIcon icon="material-symbols:refresh" size="xs" class="mr-1" />
-          {{ t('common.refresh') }}
-        </el-button>
+        <div class="flex items-center gap-2">
+          <el-button type="primary" link size="small" @click="handleViewAll">
+            {{ t('components.messageBell.viewAll') }}
+          </el-button>
+          <el-button type="primary" link size="small" :loading="loading" @click="loadMessages">
+            <AppIcon icon="material-symbols:refresh" size="xs" class="mr-1" />
+            {{ t('common.refresh') }}
+          </el-button>
+        </div>
       </div>
     </div>
   </el-popover>
@@ -127,6 +133,7 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useIntervalFn } from '@vueuse/core'
 import { ElBadge, ElLoading } from 'element-plus'
 import 'element-plus/es/components/badge/style/css'
@@ -147,6 +154,8 @@ const FILTER_TABS: ReadonlyArray<{ key: MessageFilterKey; labelKey: string }> = 
 ]
 
 const { t } = useI18n()
+const router = useRouter()
+const popoverVisible = ref(false)
 const unreadCount = ref(0)
 const messages = ref<NotifyMessageItem[]>([])
 const total = ref(0)
@@ -176,6 +185,11 @@ async function loadMessages(): Promise<void> {
 
 async function handlePopoverShow(): Promise<void> {
   await Promise.all([loadUnreadCount(), loadMessages()])
+}
+
+function handleViewAll(): void {
+  popoverVisible.value = false
+  void router.push({ path: '/profile', query: { tab: 'messages' } })
 }
 
 function handleFilterChange(key: MessageFilterKey): void {
