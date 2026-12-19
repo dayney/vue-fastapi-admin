@@ -17,20 +17,6 @@
         </button>
       </el-tooltip>
 
-      <router-link
-        to="/"
-        class="flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-caption font-semibold text-fg transition-colors hover:bg-subtle"
-      >
-        <img
-          v-if="activeLogo"
-          :src="activeLogo"
-          :alt="siteStore.siteConfig.shortName"
-          class="h-5 w-5 rounded object-contain"
-        />
-        <AppIcon v-else icon="custom:logo" size="sm" class="text-primary" />
-        <span class="hidden sm:inline">{{ siteStore.siteConfig.shortName }}</span>
-      </router-link>
-
       <el-breadcrumb separator="/" class="hidden md:flex">
         <el-breadcrumb-item v-for="(item, idx) in breadcrumbs" :key="item.path">
           <button
@@ -178,7 +164,6 @@ import AppIcon from '@/components/icon/AppIcon.vue'
 import MessageBell from '@/components/notify/MessageBell.vue'
 import { LOCALE_OPTIONS, resolveRouteTitle, type SupportedLocale } from '@/i18n'
 import { useAppStore, useUserStore } from '@/stores'
-import { useSiteStore } from '@/stores/site'
 import { getRefreshToken } from '@/utils/auth'
 import { feedback } from '@/utils/feedback'
 
@@ -191,14 +176,7 @@ const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const userStore = useUserStore()
-const siteStore = useSiteStore()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
-
-const activeLogo = computed(() =>
-  appStore.isDark
-    ? siteStore.siteConfig.logoDark || siteStore.siteConfig.logo
-    : siteStore.siteConfig.logo,
-)
 
 const breadcrumbs = computed(() =>
   route.matched
