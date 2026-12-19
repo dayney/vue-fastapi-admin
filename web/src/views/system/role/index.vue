@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.role.title')">
+  <PageContainer title="角色管理">
     <template #action>
       <el-button
         v-permission="'system:role:create'"
@@ -7,7 +7,7 @@
         @click="handleAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.role.createRole') }}
+        新建角色
       </el-button>
     </template>
 
@@ -21,61 +21,61 @@
           v-model="queryItems.role_name"
           clearable
           class="w-48!"
-          :placeholder="t('views.role.roleNamePlaceholder')"
+          placeholder="请输入角色名称"
         />
         <el-input
           v-model="queryItems.code"
           clearable
           class="w-44!"
-          :placeholder="t('views.role.roleCodePlaceholder')"
+          placeholder="请输入角色编码，如 operator"
         />
         <DictSelect
           v-model="queryItems.status"
           dict-type="common_status"
           value-type="number"
           class="w-32!"
-          :placeholder="t('views.role.statusPlaceholder')"
+          placeholder="筛选状态"
         />
       </template>
 
-      <el-table-column :label="t('views.role.roleName')" min-width="170">
+      <el-table-column label="角色名称" min-width="170">
         <template #default="{ row }">
           <div class="flex items-center gap-1.5">
             <el-tag type="primary" effect="light">{{ row.name }}</el-tag>
             <el-tag v-if="row.is_builtin" type="info" size="small">
-              {{ t('views.role.builtinTag') }}
+              内置
             </el-tag>
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="code" :label="t('views.role.roleCode')" min-width="120" show-overflow-tooltip>
+      <el-table-column prop="code" label="角色编码" min-width="120" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.code || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="desc" :label="t('views.role.roleDesc')" min-width="160" show-overflow-tooltip />
-      <el-table-column :label="t('views.role.dataScope')" min-width="130" align="center">
+      <el-table-column prop="desc" label="角色描述" min-width="160" show-overflow-tooltip />
+      <el-table-column label="数据权限" min-width="130" align="center">
         <template #default="{ row }">
           <DictTag dict-type="system_data_scope" :value="row.data_scope" />
         </template>
       </el-table-column>
-      <el-table-column prop="sort" :label="t('views.role.sort')" width="80" align="center" />
-      <el-table-column :label="t('views.role.status')" width="95" align="center">
+      <el-table-column prop="sort" label="排序" width="80" align="center" />
+      <el-table-column label="状态" width="95" align="center">
         <template #default="{ row }">
           <DictTag dict-type="common_status" :value="row.status" />
         </template>
       </el-table-column>
-      <el-table-column prop="remark" :label="t('views.role.remark')" min-width="150" show-overflow-tooltip>
+      <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.remark || '-' }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.role.createdAt')" min-width="170" align="center">
+      <el-table-column label="创建时间" min-width="170" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="220" align="center" fixed="right">
+      <el-table-column label="操作" width="220" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="hasPerm('system:role:update')"
@@ -83,25 +83,25 @@
             link
             @click="handleOpenEdit(row as RoleItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <el-tooltip
             v-if="row.is_builtin && hasPerm('system:role:delete')"
-            :content="t('views.role.builtinDeleteTip')"
+            content="内置角色不可删除"
             placement="top"
           >
             <el-button type="danger" link disabled>
-              {{ t('common.delete') }}
+              删除
             </el-button>
           </el-tooltip>
           <el-popconfirm
             v-else-if="hasPerm('system:role:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDelete({ role_id: row.id })"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -111,7 +111,7 @@
             link
             @click="router.push(`/system/role/authorize/${row.id}`)"
           >
-            {{ t('views.role.authorize') }}
+            设置权限
           </el-button>
         </template>
       </el-table-column>
@@ -131,30 +131,30 @@
         label-width="105px"
       >
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.role.roleName')" prop="name">
-            <el-input v-model="modalForm.name" clearable :placeholder="t('views.role.roleNamePlaceholder')" />
+          <el-form-item label="角色名称" prop="name">
+            <el-input v-model="modalForm.name" clearable placeholder="请输入角色名称" />
           </el-form-item>
-          <el-form-item :label="t('views.role.roleCode')" prop="code">
+          <el-form-item label="角色编码" prop="code">
             <el-input
               v-model="modalForm.code"
               clearable
               :disabled="modalAction === 'edit' && modalForm.is_builtin"
-              :placeholder="t('views.role.roleCodePlaceholder')"
+              placeholder="请输入角色编码，如 operator"
             />
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.role.roleDesc')" prop="desc">
+        <el-form-item label="角色描述" prop="desc">
           <el-input
             v-model="modalForm.desc"
             type="textarea"
             :rows="2"
-            :placeholder="t('views.role.roleDescPlaceholder')"
+            placeholder="请输入角色描述"
           />
         </el-form-item>
 
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.role.dataScope')" prop="data_scope">
+          <el-form-item label="数据权限" prop="data_scope">
             <DictSelect
               v-model="modalForm.data_scope"
               dict-type="system_data_scope"
@@ -162,7 +162,7 @@
               :clearable="false"
             />
           </el-form-item>
-          <el-form-item :label="t('views.role.sort')" prop="sort">
+          <el-form-item label="排序" prop="sort">
             <el-input-number
               :model-value="modalForm.sort"
               :min="0"
@@ -171,16 +171,16 @@
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.role.status')" prop="status">
+        <el-form-item label="状态" prop="status">
           <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
         </el-form-item>
 
-        <el-form-item :label="t('views.role.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="2"
-            :placeholder="t('views.role.remarkPlaceholder')"
+            placeholder="请输入备注说明"
           />
         </el-form-item>
       </el-form>
@@ -192,7 +192,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { roleApi } from '@/api/role'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
@@ -222,7 +221,6 @@ interface RoleFormModel {
   is_builtin?: boolean
 }
 
-const { t } = useI18n()
 const router = useRouter()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<RoleItem> | null>(null)
@@ -240,7 +238,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<RoleFormModel, RoleFormModel, RoleFormModel, { role_id: number }>({
-  name: () => t('views.role.entityName'),
+  name: () => '角色',
   initForm: () => ({
     name: '',
     code: '',
@@ -291,7 +289,7 @@ function handleOpenEdit(row: RoleItem): void {
 }
 
 const formRules = computed<FormRules>(() => ({
-  name: [{ required: true, message: t('views.role.roleNameRequired'), trigger: 'blur' }],
+  name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
 }))
 
 let unsubscribeRoleMutated: (() => void) | null = null

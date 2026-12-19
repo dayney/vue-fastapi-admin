@@ -6,33 +6,12 @@
     <!-- 背景暗化蒙层，使用语义阴影变量保证明暗模式下对比度清晰 -->
     <div class="pointer-events-none absolute inset-0 bg-canvas/70 backdrop-blur-sm" />
 
-    <!-- 右上角主题与语言快捷切换 -->
+    <!-- 右上角主题快捷切换 -->
     <div class="absolute top-4 right-4 z-10 flex items-center gap-2">
-      <el-dropdown trigger="click" @command="handleLocaleChange">
-        <button
-          type="button"
-          class="flex h-9 items-center gap-1.5 rounded-lg border border-default bg-surface/90 px-3 text-caption font-medium text-fg shadow-card backdrop-blur transition-colors hover:bg-subtle"
-        >
-          <AppIcon icon="mdi:translate" size="sm" />
-          <span>{{ appStore.locale === 'zh-CN' ? '中文' : 'EN' }}</span>
-        </button>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item
-              v-for="item in LOCALE_OPTIONS"
-              :key="item.value"
-              :command="item.value"
-            >
-              {{ t(item.labelKey) }}
-            </el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
-
       <button
         type="button"
         class="flex h-9 w-9 items-center justify-center rounded-lg border border-default bg-surface/90 text-fg shadow-card backdrop-blur transition-colors hover:bg-subtle"
-        :title="t('layout.toggleTheme')"
+        title="切换主题模式"
         @click="appStore.toggleDark()"
       >
         <AppIcon
@@ -63,7 +42,7 @@
           </div>
 
           <p class="text-body leading-relaxed text-fg-secondary">
-            {{ siteConfig.slogan || t('views.login.subtitle') }}
+            {{ siteConfig.slogan || '现代企业级前后端分离权限管理平台' }}
           </p>
         </div>
 
@@ -80,9 +59,9 @@
             <span class="text-heading font-bold text-fg">{{ siteConfig.name }}</span>
           </div>
 
-          <h1 class="text-display font-bold text-fg">{{ t('views.login.loginBtn') }}</h1>
+          <h1 class="text-display font-bold text-fg">立即登录</h1>
           <p class="mt-1.5 text-body text-fg-secondary">
-            {{ siteConfig.loginWelcome || t('views.login.welcomeBack') }}
+            {{ siteConfig.loginWelcome || '欢迎回来，请登录您的账号' }}
           </p>
 
           <el-alert
@@ -90,7 +69,7 @@
             type="warning"
             :closable="false"
             show-icon
-            :title="t('views.login.maintenanceTip')"
+            title="系统当前处于维护模式，仅超级管理员账号可登录后台。"
             class="mt-4"
           />
 
@@ -105,7 +84,7 @@
               <el-form-item prop="username">
                 <el-input
                   v-model="formModel.username"
-                  :placeholder="t('views.login.usernamePlaceholder')"
+                  placeholder="请输入用户名"
                   maxlength="32"
                   clearable
                 >
@@ -120,7 +99,7 @@
                   v-model="formModel.password"
                   type="password"
                   show-password
-                  :placeholder="t('views.login.passwordPlaceholder')"
+                  placeholder="请输入密码"
                   maxlength="32"
                 >
                   <template #prefix>
@@ -133,7 +112,7 @@
                 <div class="flex w-full items-center gap-3">
                   <el-input
                     v-model="formModel.captcha_code"
-                    :placeholder="t('views.login.captchaPlaceholder')"
+                    placeholder="请输入验证码"
                     maxlength="8"
                     clearable
                     class="flex-1"
@@ -145,13 +124,13 @@
                   <button
                     type="button"
                     class="flex h-10 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-default bg-subtle transition-opacity hover:opacity-85"
-                    :title="t('views.login.captchaRefreshTip')"
+                    title="点击图片刷新验证码"
                     @click="loadCaptcha"
                   >
                     <img
                       v-if="captchaSvg"
                       :src="captchaSvg"
-                      :alt="t('views.login.captchaPlaceholder')"
+                      alt="请输入验证码"
                       class="h-full w-full object-contain"
                     />
                     <AppIcon v-else icon="svg-spinners:ring-resize" size="md" class="text-fg-muted" />
@@ -165,7 +144,7 @@
                 class="mt-2 w-full"
                 @click="handleLogin"
               >
-                {{ t('views.login.loginBtn') }}
+                立即登录
               </el-button>
             </el-form>
           </div>
@@ -183,7 +162,7 @@
           class="text-caption text-fg-secondary transition-colors hover:text-primary hover:underline"
           @click="openLegalDialog('agreement')"
         >
-          {{ t('views.login.userAgreement') }}
+          用户协议
         </button>
         <button
           v-if="siteConfig.privacyPolicy"
@@ -191,7 +170,7 @@
           class="text-caption text-fg-secondary transition-colors hover:text-primary hover:underline"
           @click="openLegalDialog('privacy')"
         >
-          {{ t('views.login.privacyPolicy') }}
+          隐私政策
         </button>
       </div>
     </div>
@@ -208,7 +187,7 @@
       </div>
       <template #footer>
         <el-button type="primary" @click="legalDialogVisible = false">
-          {{ t('common.close') }}
+          关闭
         </el-button>
       </template>
     </el-dialog>
@@ -216,7 +195,7 @@
     <!-- 首次登录强制改密弹窗 -->
     <el-dialog
       v-model="forcePwdVisible"
-      :title="t('views.login.forceChangePwdTitle')"
+      title="安全策略：请先修改初始密码"
       width="460px"
       :close-on-click-modal="false"
       :close-on-press-escape="false"
@@ -227,7 +206,7 @@
         type="warning"
         :closable="false"
         show-icon
-        :title="t('views.login.forceChangePwdTip')"
+        title="检测到您的账号需要强制修改密码，完成修改后方可进入系统。"
         class="mb-4"
       />
 
@@ -237,30 +216,30 @@
         :rules="forcePwdRules"
         label-width="110px"
       >
-        <el-form-item :label="t('views.login.oldPassword')" prop="old_password">
+        <el-form-item label="当前密码" prop="old_password">
           <el-input
             v-model="forcePwdForm.old_password"
             type="password"
             show-password
-            :placeholder="t('views.login.oldPasswordPlaceholder')"
+            placeholder="请输入当前密码"
           />
         </el-form-item>
 
-        <el-form-item :label="t('views.login.newPassword')" prop="new_password">
+        <el-form-item label="新密码" prop="new_password">
           <el-input
             v-model="forcePwdForm.new_password"
             type="password"
             show-password
-            :placeholder="t('views.login.newPasswordPlaceholder')"
+            placeholder="请输入符合安全策略的新密码"
           />
         </el-form-item>
 
-        <el-form-item :label="t('views.login.confirmPassword')" prop="confirm_password">
+        <el-form-item label="确认新密码" prop="confirm_password">
           <el-input
             v-model="forcePwdForm.confirm_password"
             type="password"
             show-password
-            :placeholder="t('views.login.confirmPasswordPlaceholder')"
+            placeholder="请再次输入新密码"
           />
         </el-form-item>
       </el-form>
@@ -272,7 +251,7 @@
           class="w-full"
           @click="handleForceChangePassword"
         >
-          {{ t('views.login.forceChangePwdSubmit') }}
+          确认修改并进入系统
         </el-button>
       </template>
     </el-dialog>
@@ -283,11 +262,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { FormInstance, FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { authApi } from '@/api/auth'
 import defaultLoginBg from '@/assets/images/login_bg.webp'
 import AppIcon from '@/components/icon/AppIcon.vue'
-import { LOCALE_OPTIONS, type SupportedLocale } from '@/i18n'
 import { addDynamicRoutes } from '@/router'
 import { useAppStore } from '@/stores'
 import { useDictStore } from '@/stores/dict'
@@ -295,7 +272,6 @@ import { useSiteStore } from '@/stores/site'
 import { setRefreshToken, setToken } from '@/utils/auth'
 import { feedback } from '@/utils/feedback'
 
-const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
@@ -322,8 +298,8 @@ const legalDialogType = ref<LegalDocType>('agreement')
 
 const legalDialogTitle = computed(() =>
   legalDialogType.value === 'agreement'
-    ? t('views.login.agreementDialogTitle')
-    : t('views.login.privacyDialogTitle'),
+    ? '用户协议'
+    : '隐私政策',
 )
 
 const legalDialogContent = computed(() =>
@@ -354,10 +330,10 @@ const formModel = reactive({
 })
 
 const rules = computed<FormRules>(() => ({
-  username: [{ required: true, message: t('views.login.usernameRequired'), trigger: 'blur' }],
-  password: [{ required: true, message: t('views.login.passwordRequired'), trigger: 'blur' }],
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
   captcha_code: captchaRequired.value
-    ? [{ required: true, message: t('views.login.captchaRequired'), trigger: 'blur' }]
+    ? [{ required: true, message: '请输入图形验证码', trigger: 'blur' }]
     : [],
 }))
 
@@ -371,15 +347,15 @@ const forcePwdForm = reactive({
 })
 
 const forcePwdRules = computed<FormRules>(() => ({
-  old_password: [{ required: true, message: t('views.login.oldPasswordRequired'), trigger: 'blur' }],
-  new_password: [{ required: true, message: t('views.login.newPasswordRequired'), trigger: 'blur' }],
+  old_password: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
+  new_password: [{ required: true, message: '请输入新密码', trigger: 'blur' }],
   confirm_password: [
-    { required: true, message: t('views.login.confirmPasswordRequired'), trigger: 'blur' },
+    { required: true, message: '请再次输入新密码', trigger: 'blur' },
     {
       trigger: ['blur', 'change'],
       validator: (_rule, value: string, callback) => {
         if (value !== forcePwdForm.new_password) {
-          callback(new Error(t('views.login.passwordMismatch')))
+          callback(new Error('两次输入的新密码不一致'))
           return
         }
         callback()
@@ -387,10 +363,6 @@ const forcePwdRules = computed<FormRules>(() => ({
     },
   ],
 }))
-
-function handleLocaleChange(val: SupportedLocale): void {
-  appStore.setLocale(val)
-}
 
 async function loadCaptcha(): Promise<void> {
   try {
@@ -445,7 +417,7 @@ async function handleLogin(): Promise<void> {
       return
     }
 
-    feedback.message.success(res.msg || t('views.login.loginSuccess'))
+    feedback.message.success(res.msg || '登录成功')
     await enterSystem()
   } catch {
     if (captchaRequired.value) {
@@ -472,7 +444,7 @@ async function handleForceChangePassword(): Promise<void> {
       old_password: forcePwdForm.old_password,
       new_password: forcePwdForm.new_password,
     })
-    feedback.message.success(t('views.login.forceChangePwdSuccess'))
+    feedback.message.success('密码修改成功，正在进入系统')
     forcePwdVisible.value = false
     await enterSystem()
   } finally {

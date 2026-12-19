@@ -1,9 +1,9 @@
 import type { Router } from 'vue-router'
-import { resolveRouteTitle } from '@/i18n'
 import { useDictStore } from '@/stores/dict'
 import { useSiteStore } from '@/stores/site'
 import { getToken } from '@/utils/auth'
 import { feedback } from '@/utils/feedback'
+import { resolveRouteTitle } from '@/utils/routeTitle'
 
 const WHITE_LIST = new Set(['/login', '/404', '/403'])
 

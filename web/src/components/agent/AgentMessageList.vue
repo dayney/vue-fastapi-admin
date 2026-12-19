@@ -56,7 +56,7 @@
                 :class="hasRunningTool(msg.tool_calls) ? 'animate-spin text-primary' : 'text-fg-muted'"
               />
               <span class="font-medium">
-                {{ t('agent.toolsSectionTitle', { count: msg.tool_calls.length }) }}
+                {{ `工具执行步骤（${msg.tool_calls.length}）` }}
               </span>
             </span>
             <AppIcon
@@ -211,7 +211,7 @@
           class="flex items-center gap-2 text-caption text-fg-muted"
         >
           <AppIcon icon="mdi:loading" size="xs" class="animate-spin text-primary" />
-          <span>{{ t('agent.streamingLabel') }}</span>
+          <span>正在思考并执行...</span>
         </div>
 
         <!-- 内嵌制品卡片 -->
@@ -239,7 +239,7 @@
           v-if="msg.status === 'aborted'"
           class="text-caption text-fg-muted"
         >
-          {{ t('agent.stoppedHint') }}
+          已中止本轮输出
         </div>
 
         <div
@@ -254,7 +254,7 @@
             plain
             @click="emit('retry')"
           >
-            {{ t('agent.retry') }}
+            重试
           </el-button>
         </div>
 
@@ -263,7 +263,7 @@
           v-if="msg.trace_id && msg.status !== 'streaming'"
           class="flex flex-wrap items-center gap-3 text-caption text-fg-muted"
         >
-          <span>{{ t('agent.traceIdLabel', { id: msg.trace_id }) }}</span>
+          <span>{{ `Trace ID: ${msg.trace_id}` }}</span>
           <span v-if="msg.model_code">{{ msg.model_code }}</span>
         </div>
       </div>
@@ -273,7 +273,6 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import type {
   AgentApprovalConfirmPayload,
@@ -296,7 +295,6 @@ const emit = defineEmits<{
   retry: []
 }>()
 
-const { t } = useI18n()
 const scrollContainerRef = ref<HTMLElement | null>(null)
 const expandedToolsMap = ref<Record<string, boolean>>({})
 
@@ -350,9 +348,9 @@ function riskTagType(level: AgentRiskLevel): 'info' | 'warning' | 'danger' {
 }
 
 function riskLabel(level: AgentRiskLevel): string {
-  if (level === 'destructive') return t('agent.riskDestructive')
-  if (level === 'write') return t('agent.riskWrite')
-  return t('agent.riskRead')
+  if (level === 'destructive') return '高危'
+  if (level === 'write') return '写入'
+  return '只读'
 }
 
 type InlineToken =

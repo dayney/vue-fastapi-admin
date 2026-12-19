@@ -11,7 +11,6 @@ import 'element-plus/es/components/notification/style/css'
 import { createApp } from 'vue'
 import { registerUnauthorizedHandler } from '@/api/request'
 import { setupDirectives } from '@/directives/permission'
-import { i18n } from '@/i18n'
 import { setupRouter } from '@/router'
 import { setupStore, useUserStore } from '@/stores'
 import { cleanupLegacyStorage } from '@/utils/storage'
@@ -26,7 +25,6 @@ async function bootstrap(): Promise<void> {
   const userStore = useUserStore()
   registerUnauthorizedHandler(() => userStore.logout())
 
-  app.use(i18n)
   setupDirectives(app)
   await setupRouter(app)
 

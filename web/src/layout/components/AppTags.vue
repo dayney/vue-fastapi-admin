@@ -59,7 +59,7 @@
 import { nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/icon/AppIcon.vue'
-import { resolveRouteTitle } from '@/i18n'
+import { resolveRouteTitle } from '@/utils/routeTitle'
 import { type TagItem, useTagsStore } from '@/stores'
 import TagsContextMenu from './TagsContextMenu.vue'
 
@@ -85,7 +85,7 @@ function setTagEl(path: string, el: HTMLElement | null): void {
 }
 
 function resolveTagTitle(tag: TagItem): string {
-  return resolveRouteTitle({ titleKey: tag.titleKey, title: tag.title }, tag.path) || tag.name || tag.path
+  return resolveRouteTitle({ title: tag.title }, tag.path) || tag.name || tag.path
 }
 
 function scrollByOffset(delta: number): void {

@@ -1,7 +1,6 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { http } from '@/api/request'
-import { i18n } from '@/i18n'
 import type { ApiResponse } from '@/types/api'
 import type { DictItem, DictMap } from '@/types/common'
 
@@ -45,19 +44,17 @@ export const useDictStore = defineStore('dict', () => {
     return getDictOptions(dictType).find((item) => String(item.value) === target)
   }
 
-  function resolveDictLabel(item: DictItem, locale?: string): string {
-    const activeLocale = locale ?? i18n.global.locale.value
-    return item.label_i18n?.[activeLocale] || item.label
+  function resolveDictLabel(item: DictItem): string {
+    return item.label
   }
 
   function getDictLabel(
     dictType: string,
     value: string | number | boolean | null | undefined,
-    locale?: string,
   ): string {
     const item = getDictItem(dictType, value)
     if (item) {
-      return resolveDictLabel(item, locale)
+      return item.label
     }
     return value === null || value === undefined ? '' : String(value)
   }

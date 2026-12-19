@@ -8,11 +8,11 @@
       <div class="flex shrink-0 items-center gap-2">
         <el-button @click="emit('reset')">
           <AppIcon icon="mdi:refresh" size="sm" class="mr-1" />
-          {{ t('common.reset') }}
+          重置
         </el-button>
         <el-button type="primary" @click="emit('search')">
           <AppIcon icon="mdi:magnify" size="sm" class="mr-1" />
-          {{ t('common.search') }}
+          搜索
         </el-button>
       </div>
     </div>
@@ -20,7 +20,6 @@
 </template>
 
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
 
 const emit = defineEmits<{
@@ -28,5 +27,4 @@ const emit = defineEmits<{
   reset: []
 }>()
 
-const { t } = useI18n()
 </script>

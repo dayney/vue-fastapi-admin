@@ -1,7 +1,7 @@
 <template>
   <CrudDialog
     v-model:visible="visible"
-    :title="title || t('components.importDialog.title')"
+    :title="title || '批量导入'"
     :loading="importing"
     width="640px"
     @save="handleSubmit"
@@ -9,7 +9,7 @@
     <div class="space-y-4">
       <div class="flex items-center justify-between rounded-xl border border-default bg-subtle px-4 py-3">
         <p class="text-caption text-fg-secondary">
-          {{ t('components.importDialog.uploadTip', { accept }) }}
+          {{ `支持 ${accept} 格式文件，请先下载模板并按列规范填写` }}
         </p>
         <el-button
           v-if="templateUrl || downloadTemplate"
@@ -20,7 +20,7 @@
           @click="handleDownloadTemplate"
         >
           <AppIcon icon="material-symbols:download" size="xs" class="mr-1" />
-          {{ t('components.importDialog.downloadTemplate') }}
+          下载导入模板
         </el-button>
       </div>
 
@@ -36,37 +36,37 @@
       >
         <div class="flex flex-col items-center justify-center gap-2 py-4">
           <AppIcon icon="material-symbols:upload-file-outline" size="xl" class="text-primary" />
-          <p class="text-body text-fg-secondary">{{ t('components.importDialog.dragTip') }}</p>
+          <p class="text-body text-fg-secondary">将导入文件拖拽到此处，或点击选择文件</p>
         </div>
       </el-upload>
 
       <div v-if="importResult" class="space-y-3 rounded-xl border border-default bg-canvas p-4">
-        <div class="text-body font-medium text-fg">{{ t('components.importDialog.resultSummary') }}</div>
+        <div class="text-body font-medium text-fg">导入结果概览</div>
         <div class="grid grid-cols-3 gap-3">
           <div
             v-for="stat in summaryCards"
             :key="stat.key"
             class="rounded-lg border border-default bg-surface px-3 py-2 text-center"
           >
-            <div class="text-caption text-fg-muted">{{ t(stat.labelKey) }}</div>
+            <div class="text-caption text-fg-muted">{{ stat.labelKey }}</div>
             <div class="mt-1 text-title font-semibold" :class="stat.valueClass">{{ stat.value }}</div>
           </div>
         </div>
 
         <div v-if="importResult.errors.length > 0" class="space-y-2">
           <div class="text-caption font-medium text-danger">
-            {{ t('components.importDialog.errorDetails') }}
+            失败明细
           </div>
           <el-table :data="importResult.errors" border size="small" max-height="220" class="w-full">
             <el-table-column
               prop="row"
-              :label="t('components.importDialog.rowNumber')"
+              label="行号"
               width="90"
               align="center"
             />
             <el-table-column
               prop="message"
-              :label="t('components.importDialog.errorMessage')"
+              label="错误原因"
               min-width="260"
               show-overflow-tooltip
             />
@@ -76,14 +76,14 @@
     </div>
 
     <template #footer>
-      <el-button @click="visible = false">{{ t('common.close') }}</el-button>
+      <el-button @click="visible = false">关闭</el-button>
       <el-button
         type="primary"
         :loading="importing"
         :disabled="!selectedFile"
         @click="handleSubmit"
       >
-        {{ importing ? t('components.importDialog.importing') : t('components.importDialog.startImport') }}
+        {{ importing ? '正在导入...' : '开始导入' }}
       </el-button>
     </template>
   </CrudDialog>
@@ -92,7 +92,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { UploadFile, UploadFiles, UploadUserFile } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { http } from '@/api/request'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
@@ -128,7 +127,6 @@ const emit = defineEmits<{
   success: [result: ImportResult]
 }>()
 
-const { t } = useI18n()
 const downloading = ref(false)
 const importing = ref(false)
 const fileList = ref<UploadUserFile[]>([])
@@ -140,19 +138,19 @@ const summaryCards = computed(() => {
   return [
     {
       key: 'total',
-      labelKey: 'components.importDialog.totalCount',
+      labelKey: '总计',
       value: importResult.value.total,
       valueClass: 'text-fg',
     },
     {
       key: 'success',
-      labelKey: 'components.importDialog.successCount',
+      labelKey: '成功',
       value: importResult.value.success_count,
       valueClass: 'text-success',
     },
     {
       key: 'fail',
-      labelKey: 'components.importDialog.failCount',
+      labelKey: '失败',
       value: importResult.value.fail_count,
       valueClass: importResult.value.fail_count > 0 ? 'text-danger' : 'text-fg-muted',
     },
@@ -203,14 +201,14 @@ async function handleDownloadTemplate(): Promise<void> {
         headers: token ? { token } : {},
       })
       if (!response.ok) {
-        throw new Error(t('components.importDialog.templateFailed'))
+        throw new Error('模板下载失败')
       }
       blob = await response.blob()
     }
     triggerBlobDownload(blob, props.templateFilename)
-    feedback.message.success(t('components.importDialog.templateSuccess'))
+    feedback.message.success('模板下载成功')
   } catch (err) {
-    const message = err instanceof Error ? err.message : t('components.importDialog.templateFailed')
+    const message = err instanceof Error ? err.message : '模板下载失败'
     feedback.message.error(message)
   } finally {
     downloading.value = false
@@ -219,7 +217,7 @@ async function handleDownloadTemplate(): Promise<void> {
 
 async function handleSubmit(): Promise<void> {
   if (!selectedFile.value) {
-    feedback.message.warning(t('components.importDialog.selectFileFirst'))
+    feedback.message.warning('请先选择要导入的文件')
     return
   }
 
@@ -238,10 +236,7 @@ async function handleSubmit(): Promise<void> {
     importResult.value = res.data
     feedback.message.success(
       res.msg ||
-        t('components.importDialog.importSuccess', {
-          success: res.data.success_count,
-          fail: res.data.fail_count,
-        }),
+        `导入完成：成功 ${res.data.success_count} 条，失败 ${res.data.fail_count} 条`,
     )
     emit('success', res.data)
   } finally {

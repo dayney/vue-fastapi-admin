@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.dept.title')">
+  <PageContainer title="部门管理">
     <template #action>
       <el-button
         v-permission="'system:dept:create'"
@@ -7,7 +7,7 @@
         @click="handleAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.dept.createDept') }}
+        新建部门
       </el-button>
     </template>
 
@@ -23,34 +23,34 @@
           v-model="queryItems.name"
           clearable
           class="w-52!"
-          :placeholder="t('views.dept.deptNamePlaceholder')"
+          placeholder="请输入部门名称"
         />
       </template>
 
-      <el-table-column prop="name" :label="t('views.dept.deptName')" min-width="200" />
-      <el-table-column :label="t('views.dept.leader')" min-width="140" show-overflow-tooltip>
+      <el-table-column prop="name" label="部门名称" min-width="200" />
+      <el-table-column label="负责人" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
           {{ formatLeaderLabel(row.leader_user_id) }}
         </template>
       </el-table-column>
-      <el-table-column prop="phone" :label="t('views.dept.phone')" min-width="130" show-overflow-tooltip>
+      <el-table-column prop="phone" label="联系电话" min-width="130" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.phone || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="email" :label="t('views.dept.email')" min-width="160" show-overflow-tooltip>
+      <el-table-column prop="email" label="部门邮箱" min-width="160" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.email || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="desc" :label="t('views.dept.desc')" min-width="200" show-overflow-tooltip />
-      <el-table-column prop="sort" :label="t('views.dept.sort')" width="90" align="center" />
-      <el-table-column :label="t('views.dept.status')" width="95" align="center">
+      <el-table-column prop="desc" label="部门备注" min-width="200" show-overflow-tooltip />
+      <el-table-column prop="sort" label="排序" width="90" align="center" />
+      <el-table-column label="状态" width="95" align="center">
         <template #default="{ row }">
           <DictTag dict-type="common_status" :value="row.status" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="150" align="center" fixed="right">
+      <el-table-column label="操作" width="150" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="hasPerm('system:dept:update')"
@@ -58,16 +58,16 @@
             link
             @click="handleOpenEdit(row as DeptItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <el-popconfirm
             v-if="hasPerm('system:dept:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDelete({ dept_id: row.id })"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -87,7 +87,7 @@
         :rules="formRules"
         label-width="110px"
       >
-        <el-form-item :label="t('views.dept.parentDept')" prop="parent_id">
+        <el-form-item label="上级部门" prop="parent_id">
           <AppTreeSelect
             :model-value="modalForm.parent_id"
             :data="selectableDeptOptions"
@@ -95,15 +95,15 @@
             @update:model-value="(val) => (modalForm.parent_id = val ?? 0)"
           />
         </el-form-item>
-        <el-form-item :label="t('views.dept.deptName')" prop="name">
-          <el-input v-model="modalForm.name" clearable :placeholder="t('views.dept.deptNamePlaceholder')" />
+        <el-form-item label="部门名称" prop="name">
+          <el-input v-model="modalForm.name" clearable placeholder="请输入部门名称" />
         </el-form-item>
-        <el-form-item :label="t('views.dept.leader')" prop="leader_user_id">
+        <el-form-item label="负责人" prop="leader_user_id">
           <el-select
             v-model="modalForm.leader_user_id"
             clearable
             filterable
-            :placeholder="t('views.dept.leaderPlaceholder')"
+            placeholder="请选择或搜索负责人"
             class="w-full"
           >
             <el-option
@@ -114,35 +114,35 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('views.dept.phone')" prop="phone">
-          <el-input v-model="modalForm.phone" clearable :placeholder="t('views.dept.phonePlaceholder')" />
+        <el-form-item label="联系电话" prop="phone">
+          <el-input v-model="modalForm.phone" clearable placeholder="请输入联系电话" />
         </el-form-item>
-        <el-form-item :label="t('views.dept.email')" prop="email">
-          <el-input v-model="modalForm.email" clearable :placeholder="t('views.dept.emailPlaceholder')" />
+        <el-form-item label="部门邮箱" prop="email">
+          <el-input v-model="modalForm.email" clearable placeholder="请输入部门邮箱" />
         </el-form-item>
-        <el-form-item :label="t('views.dept.desc')" prop="desc">
+        <el-form-item label="部门备注" prop="desc">
           <el-input
             v-model="modalForm.desc"
             type="textarea"
             :rows="3"
-            :placeholder="t('views.dept.descPlaceholder')"
+            placeholder="请输入部门备注说明"
           />
         </el-form-item>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.dept.sort')" prop="sort">
+          <el-form-item label="排序" prop="sort">
             <el-input-number
               :model-value="modalForm.sort"
               :min="0"
               @change="(val: number | undefined) => (modalForm.sort = val ?? 0)"
             />
           </el-form-item>
-          <el-form-item :label="t('views.dept.status')" prop="status">
+          <el-form-item label="状态" prop="status">
             <DictSelect
               v-model="modalForm.status"
               dict-type="common_status"
               value-type="number"
               :clearable="false"
-              :placeholder="t('views.dept.statusPlaceholder')"
+              placeholder="请选择状态"
             />
           </el-form-item>
         </div>
@@ -154,7 +154,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { deptApi } from '@/api/dept'
 import { userApi, type UserWithPostsItem } from '@/api/user'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
@@ -196,7 +195,6 @@ interface DeptFormModel {
 
 const EMAIL_RE = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const userStore = useUserStore()
 const tableRef = ref<CrudTableExpose<DeptItem> | null>(null)
@@ -216,7 +214,7 @@ const {
   handleSave,
   handleDelete: rawHandleDelete,
 } = useCrud<DeptFormModel, DeptFormModel, DeptFormModel, { dept_id: number }>({
-  name: () => t('views.dept.entityName'),
+  name: () => '部门',
   initForm: () => ({
     name: '',
     desc: '',
@@ -269,7 +267,7 @@ const userLabelMap = computed(() => {
 
 function formatLeaderLabel(leaderUserId: number | null | undefined): string {
   if (!leaderUserId) return '-'
-  return userLabelMap.value.get(leaderUserId) ?? t('views.dept.leaderIdFallback', { id: leaderUserId })
+  return userLabelMap.value.get(leaderUserId) ?? `用户 #${leaderUserId}`
 }
 
 function handleOpenEdit(row: DeptItem): void {
@@ -304,7 +302,7 @@ const selectableDeptOptions = computed<DeptTreeOption[]>(() => {
     typeof editingId === 'number'
       ? markSubtreeDisabled(deptTree.value, editingId)
       : markSubtreeDisabled(deptTree.value, -1)
-  return [{ id: 0, name: t('views.dept.topDept'), children: mapped }]
+  return [{ id: 0, name: '顶级部门', children: mapped }]
 })
 
 const isParentDeptDisabled = computed(
@@ -312,14 +310,14 @@ const isParentDeptDisabled = computed(
 )
 
 const formRules = computed<FormRules>(() => ({
-  parent_id: [{ required: true, message: t('views.dept.parentDeptRequired'), trigger: 'change' }],
-  name: [{ required: true, message: t('views.dept.deptNameRequired'), trigger: 'blur' }],
+  parent_id: [{ required: true, message: '请选择上级部门', trigger: 'change' }],
+  name: [{ required: true, message: '请输入部门名称', trigger: 'blur' }],
   email: [
     {
       trigger: 'blur',
       validator: (_rule, value: string, callback) => {
         if (value && !EMAIL_RE.test(value)) {
-          callback(new Error(t('views.dept.emailInvalid')))
+          callback(new Error('邮箱格式不正确'))
           return
         }
         callback()

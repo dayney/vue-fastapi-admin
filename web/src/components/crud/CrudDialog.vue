@@ -13,10 +13,10 @@
       <div class="flex justify-end gap-2">
         <slot name="footer">
           <el-button @click="visible = false">
-            {{ t('common.cancel') }}
+            取消
           </el-button>
           <el-button type="primary" :loading="loading" @click="emit('save')">
-            {{ t('common.save') }}
+            保存
           </el-button>
         </slot>
       </div>
@@ -25,8 +25,6 @@
 </template>
 
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
-
 withDefaults(
   defineProps<{
     title?: string
@@ -48,5 +46,4 @@ const emit = defineEmits<{
   save: []
 }>()
 
-const { t } = useI18n()
 </script>

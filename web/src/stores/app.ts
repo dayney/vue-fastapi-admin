@@ -1,9 +1,7 @@
-import { computed, nextTick, ref, watch } from 'vue'
+import { nextTick, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useDark } from '@vueuse/core'
-import { getElementLocale, i18n, normalizeLocale, type SupportedLocale } from '@/i18n'
 import { feedback } from '@/utils/feedback'
-import { lStorage } from '@/utils/storage'
 
 export const useAppStore = defineStore('app', () => {
   const reloadFlag = ref(true)
@@ -12,20 +10,6 @@ export const useAppStore = defineStore('app', () => {
   const globalSearchVisible = ref(false)
   const aliveKeys = ref<Record<string, number>>({})
   const isDark = useDark()
-  const locale = ref<SupportedLocale>(normalizeLocale(lStorage.get<string>('locale')))
-
-  const elLocale = computed(() => getElementLocale(locale.value))
-
-  watch(
-    locale,
-    (val) => {
-      i18n.global.locale.value = val
-      if (typeof document !== 'undefined') {
-        document.documentElement.lang = val
-      }
-    },
-    { immediate: true },
-  )
 
   async function reloadPage(): Promise<void> {
     feedback.progress.start()
@@ -68,12 +52,6 @@ export const useAppStore = defineStore('app', () => {
     isDark.value = !isDark.value
   }
 
-  function setLocale(newLocale: SupportedLocale): void {
-    const normalized = normalizeLocale(newLocale)
-    locale.value = normalized
-    lStorage.set('locale', normalized)
-  }
-
   return {
     reloadFlag,
     collapsed,
@@ -81,8 +59,6 @@ export const useAppStore = defineStore('app', () => {
     globalSearchVisible,
     aliveKeys,
     isDark,
-    locale,
-    elLocale,
     reloadPage,
     switchCollapsed,
     setCollapsed,
@@ -91,6 +67,5 @@ export const useAppStore = defineStore('app', () => {
     setAliveKeys,
     setDark,
     toggleDark,
-    setLocale,
   }
 })

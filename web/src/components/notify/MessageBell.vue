@@ -10,7 +10,7 @@
       <button
         type="button"
         class="relative flex h-8 w-8 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-subtle hover:text-fg"
-        :title="t('components.messageBell.tooltip')"
+        title="站内消息"
       >
         <el-badge :value="unreadCount" :hidden="unreadCount <= 0" :max="99">
           <AppIcon icon="material-symbols:notifications-outline" size="md" />
@@ -23,7 +23,7 @@
       <div class="flex items-center justify-between border-b border-border-subtle pb-2.5">
         <div class="flex items-center gap-2">
           <span class="text-body font-semibold text-fg">
-            {{ t('components.messageBell.title') }}
+            站内消息
           </span>
           <el-tag v-if="unreadCount > 0" type="danger" size="small" effect="light">
             {{ unreadCount }}
@@ -37,7 +37,7 @@
           :disabled="unreadCount <= 0"
           @click="handleMarkAllRead"
         >
-          {{ t('components.messageBell.markAllRead') }}
+          全部已读
         </el-button>
       </div>
 
@@ -55,7 +55,7 @@
           "
           @click="handleFilterChange(tab.key)"
         >
-          {{ t(tab.labelKey) }}
+          {{ tab.labelKey }}
         </button>
       </div>
 
@@ -65,8 +65,8 @@
           v-if="!loading && messages.length === 0"
           :description="
             activeFilter === 'unread'
-              ? t('components.messageBell.emptyUnread')
-              : t('components.messageBell.emptyAll')
+              ? '暂无未读消息'
+              : '暂无站内消息'
           "
           :image-size="56"
         />
@@ -96,8 +96,8 @@
             <el-tag :type="item.read_status ? 'info' : 'warning'" size="small">
               {{
                 item.read_status
-                  ? t('components.messageBell.readStatus')
-                  : t('components.messageBell.unreadStatus')
+                  ? '已读'
+                  : '未读'
               }}
             </el-tag>
           </div>
@@ -115,15 +115,15 @@
       <!-- 底部总数、查看全部与刷新 -->
       <div class="flex items-center justify-between border-t border-border-subtle pt-2">
         <span class="text-caption text-fg-muted">
-          {{ t('components.messageBell.totalHint', { total }) }}
+          {{ `共 ${total} 条消息` }}
         </span>
         <div class="flex items-center gap-2">
           <el-button type="primary" link size="small" @click="handleViewAll">
-            {{ t('components.messageBell.viewAll') }}
+            查看全部消息
           </el-button>
           <el-button type="primary" link size="small" :loading="loading" @click="loadMessages">
             <AppIcon icon="material-symbols:refresh" size="xs" class="mr-1" />
-            {{ t('common.refresh') }}
+            刷新
           </el-button>
         </div>
       </div>
@@ -137,7 +137,6 @@ import { useRouter } from 'vue-router'
 import { useIntervalFn } from '@vueuse/core'
 import { ElBadge, ElLoading } from 'element-plus'
 import 'element-plus/es/components/badge/style/css'
-import { useI18n } from 'vue-i18n'
 import { notifyApi, type NotifyMessageItem } from '@/api/notify'
 import DictTag from '@/components/dict/DictTag.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
@@ -149,11 +148,10 @@ type MessageFilterKey = 'unread' | 'all'
 const vLoading = ElLoading.directive
 
 const FILTER_TABS: ReadonlyArray<{ key: MessageFilterKey; labelKey: string }> = [
-  { key: 'unread', labelKey: 'components.messageBell.unreadTab' },
-  { key: 'all', labelKey: 'components.messageBell.allTab' },
+  { key: 'unread', labelKey: '未读消息' },
+  { key: 'all', labelKey: '全部消息' },
 ]
 
-const { t } = useI18n()
 const router = useRouter()
 const popoverVisible = ref(false)
 const unreadCount = ref(0)
@@ -204,7 +202,7 @@ async function handleClickMessage(item: NotifyMessageItem): Promise<void> {
   item.read_status = res.data.read_status
   item.read_time = res.data.read_time
   unreadCount.value = Math.max(0, unreadCount.value - 1)
-  feedback.message.success(res.msg || t('components.messageBell.markReadSuccess'))
+  feedback.message.success(res.msg || '已标记为已读')
   if (activeFilter.value === 'unread') {
     messages.value = messages.value.filter((msg) => msg.id !== item.id)
     total.value = Math.max(0, total.value - 1)
@@ -217,7 +215,7 @@ async function handleMarkAllRead(): Promise<void> {
   try {
     const res = await notifyApi.markAllRead()
     unreadCount.value = 0
-    feedback.message.success(res.msg || t('components.messageBell.markAllReadSuccess'))
+    feedback.message.success(res.msg || '已全部标记为已读')
     await loadMessages()
   } finally {
     markingAll.value = false

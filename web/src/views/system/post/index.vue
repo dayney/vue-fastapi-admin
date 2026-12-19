@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.post.title')">
+  <PageContainer title="岗位管理">
     <template #action>
       <el-button
         v-permission="'system:post:create'"
@@ -7,7 +7,7 @@
         @click="handleAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.post.createPost') }}
+        新建岗位
       </el-button>
       <el-button
         v-permission="'system:post:export'"
@@ -16,7 +16,7 @@
         @click="handleExport"
       >
         <AppIcon icon="material-symbols:download" size="sm" class="mr-1.5" />
-        {{ t('views.post.exportCsv') }}
+        导出 CSV
       </el-button>
     </template>
 
@@ -30,42 +30,42 @@
           v-model="queryItems.code"
           clearable
           class="w-44!"
-          :placeholder="t('views.post.codePlaceholder')"
+          placeholder="请输入岗位编码，如 dev"
         />
         <el-input
           v-model="queryItems.name"
           clearable
           class="w-48!"
-          :placeholder="t('views.post.namePlaceholder')"
+          placeholder="请输入岗位名称，如 研发工程师"
         />
         <DictSelect
           v-model="queryItems.status"
           dict-type="common_status"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.post.statusPlaceholder')"
+          placeholder="筛选状态"
         />
       </template>
 
-      <el-table-column prop="code" :label="t('views.post.code')" min-width="130" show-overflow-tooltip />
-      <el-table-column prop="name" :label="t('views.post.name')" min-width="160" show-overflow-tooltip />
-      <el-table-column prop="sort" :label="t('views.post.sort')" width="90" align="center" />
-      <el-table-column :label="t('views.post.status')" width="100" align="center">
+      <el-table-column prop="code" label="岗位编码" min-width="130" show-overflow-tooltip />
+      <el-table-column prop="name" label="岗位名称" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="sort" label="排序" width="90" align="center" />
+      <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
           <DictTag dict-type="common_status" :value="row.status" />
         </template>
       </el-table-column>
-      <el-table-column prop="remark" :label="t('views.post.remark')" min-width="180" show-overflow-tooltip>
+      <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.remark || '-' }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.post.createdAt')" min-width="170" align="center">
+      <el-table-column label="创建时间" min-width="170" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="150" align="center" fixed="right">
+      <el-table-column label="操作" width="150" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="hasPerm('system:post:update')"
@@ -73,16 +73,16 @@
             link
             @click="handleOpenEdit(row as PostItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <el-popconfirm
             v-if="hasPerm('system:post:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDelete({ id: row.id })"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -103,41 +103,41 @@
         :rules="formRules"
         label-width="100px"
       >
-        <el-form-item :label="t('views.post.code')" prop="code">
+        <el-form-item label="岗位编码" prop="code">
           <el-input
             v-model="modalForm.code"
             clearable
             maxlength="64"
-            :placeholder="t('views.post.codePlaceholder')"
+            placeholder="请输入岗位编码，如 dev"
           />
         </el-form-item>
-        <el-form-item :label="t('views.post.name')" prop="name">
+        <el-form-item label="岗位名称" prop="name">
           <el-input
             v-model="modalForm.name"
             clearable
             maxlength="50"
-            :placeholder="t('views.post.namePlaceholder')"
+            placeholder="请输入岗位名称，如 研发工程师"
           />
         </el-form-item>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.post.sort')" prop="sort">
+          <el-form-item label="排序" prop="sort">
             <el-input-number
               :model-value="modalForm.sort"
               :min="0"
               @change="(val: number | undefined) => (modalForm.sort = val ?? 0)"
             />
           </el-form-item>
-          <el-form-item :label="t('views.post.status')" prop="status">
+          <el-form-item label="状态" prop="status">
             <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
           </el-form-item>
         </div>
-        <el-form-item :label="t('views.post.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="3"
             maxlength="500"
-            :placeholder="t('views.post.remarkPlaceholder')"
+            placeholder="请输入备注说明"
           />
         </el-form-item>
       </el-form>
@@ -148,7 +148,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import {
   postApi,
   triggerBlobDownload,
@@ -179,7 +178,6 @@ interface PostFormModel {
   remark: string
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<PostItem> | null>(null)
 const queryItems = ref<PostQuery>({})
@@ -196,7 +194,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<PostFormModel, PostFormModel, PostFormModel, { id: number }>({
-  name: () => t('views.post.entityName'),
+  name: () => '岗位',
   initForm: () => ({
     code: '',
     name: '',
@@ -226,8 +224,8 @@ const {
 })
 
 const formRules = computed<FormRules>(() => ({
-  code: [{ required: true, message: t('views.post.codeRequired'), trigger: 'blur' }],
-  name: [{ required: true, message: t('views.post.nameRequired'), trigger: 'blur' }],
+  code: [{ required: true, message: '请输入岗位编码', trigger: 'blur' }],
+  name: [{ required: true, message: '请输入岗位名称', trigger: 'blur' }],
 }))
 
 function handleOpenEdit(row: PostItem): void {
@@ -250,9 +248,9 @@ async function handleExport(): Promise<void> {
       status: queryItems.value.status,
     })
     triggerBlobDownload(blob, 'posts.csv')
-    feedback.message.success(t('views.post.exportSuccess'))
+    feedback.message.success('岗位列表导出成功')
   } catch (err) {
-    const message = err instanceof Error ? err.message : t('views.post.exportFailed')
+    const message = err instanceof Error ? err.message : '岗位列表导出失败'
     feedback.message.error(message)
   } finally {
     exporting.value = false

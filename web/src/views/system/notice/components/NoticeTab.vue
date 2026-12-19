@@ -7,7 +7,7 @@
         @click="handleOpenAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.notice.createNotice') }}
+        新增公告
       </el-button>
     </div>
 
@@ -21,81 +21,81 @@
           v-model="queryItems.title"
           clearable
           class="w-52!"
-          :placeholder="t('views.notice.noticeTitlePlaceholder')"
+          placeholder="请输入公告标题"
         />
         <DictSelect
           v-model="queryItems.type"
           dict-type="system_notice_type"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.notice.noticeTypePlaceholder')"
+          placeholder="请选择类型"
         />
         <DictSelect
           v-model="queryItems.status"
           dict-type="common_status"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.notice.noticeStatusPlaceholder')"
+          placeholder="请选择状态"
         />
       </template>
 
-      <el-table-column :label="t('views.notice.noticeTitle')" min-width="220" show-overflow-tooltip>
+      <el-table-column label="公告标题" min-width="220" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="flex items-center gap-1.5">
             <el-tag v-if="row.is_top" type="danger" size="small" effect="light">
-              {{ t('views.notice.topTag') }}
+              置顶
             </el-tag>
             <span class="truncate font-medium text-fg">{{ row.title }}</span>
           </div>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.notice.noticeType')" width="100" align="center">
+      <el-table-column label="类型" width="100" align="center">
         <template #default="{ row }">
           <DictTag dict-type="system_notice_type" :value="row.type" />
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.notice.targetScope')" min-width="140" align="center">
+      <el-table-column label="发布范围" min-width="140" align="center">
         <template #default="{ row }">
           <div class="inline-flex items-center gap-1">
             <el-tag :type="SCOPE_TAG_TYPE[row.target_scope as NoticeTargetScope] ?? 'info'" size="small">
-              {{ t(SCOPE_LABEL_MAP[row.target_scope as NoticeTargetScope] ?? 'views.notice.scopeAll') }}
+              {{ SCOPE_LABEL_MAP[row.target_scope as NoticeTargetScope] ?? '全部用户' }}
             </el-tag>
             <span
               v-if="row.target_scope !== 'all' && row.target_ids?.length"
               class="text-caption text-fg-secondary"
             >
-              ({{ t('views.notice.targetCountSuffix', { count: row.target_ids.length }) }})
+              ({{ `${row.target_ids.length} 项` }})
             </span>
           </div>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.notice.noticeStatus')" width="95" align="center">
+      <el-table-column label="状态" width="95" align="center">
         <template #default="{ row }">
           <DictTag dict-type="common_status" :value="row.status" />
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.notice.publishTime')" min-width="165" align="center">
+      <el-table-column label="发布时间" min-width="165" align="center">
         <template #default="{ row }">
           <span v-if="row.publish_time">{{ formatDateTime(row.publish_time) }}</span>
-          <el-tag v-else type="info" size="small">{{ t('views.notice.unpublished') }}</el-tag>
+          <el-tag v-else type="info" size="small">未发布</el-tag>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.notice.createdAt')" min-width="165" align="center">
+      <el-table-column label="创建时间" min-width="165" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('common.actions')" width="210" align="center" fixed="right">
+      <el-table-column label="操作" width="210" align="center" fixed="right">
         <template #default="{ row }">
           <el-tooltip
             v-if="hasPerm('system:notice:publish')"
-            :content="row.status !== 0 ? t('views.notice.publishDisabledTip') : ''"
+            :content="row.status !== 0 ? '停用状态的公告无法发布' : ''"
             :disabled="row.status === 0"
             placement="top"
           >
@@ -106,7 +106,7 @@
               :disabled="row.status !== 0"
               @click="handlePublish(row as NoticeItem)"
             >
-              {{ t('views.notice.publish') }}
+              发布
             </el-button>
           </el-tooltip>
           <el-button
@@ -115,16 +115,16 @@
             link
             @click="handleOpenEdit(row as NoticeItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <el-popconfirm
             v-if="hasPerm('system:notice:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDelete({ id: row.id })"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -145,46 +145,46 @@
         :rules="formRules"
         label-width="105px"
       >
-        <el-form-item :label="t('views.notice.noticeTitle')" prop="title">
+        <el-form-item label="公告标题" prop="title">
           <el-input
             v-model="modalForm.title"
             clearable
             maxlength="200"
-            :placeholder="t('views.notice.noticeTitlePlaceholder')"
+            placeholder="请输入公告标题"
           />
         </el-form-item>
 
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.notice.noticeType')" prop="type">
+          <el-form-item label="类型" prop="type">
             <DictRadio v-model="modalForm.type" dict-type="system_notice_type" value-type="number" />
           </el-form-item>
-          <el-form-item :label="t('views.notice.noticeStatus')" prop="status">
+          <el-form-item label="状态" prop="status">
             <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.notice.isTop')" prop="is_top">
+        <el-form-item label="是否置顶" prop="is_top">
           <el-switch
             :model-value="modalForm.is_top"
             @change="(val) => (modalForm.is_top = Boolean(val))"
           />
         </el-form-item>
 
-        <el-form-item :label="t('views.notice.targetScope')" prop="target_scope">
+        <el-form-item label="发布范围" prop="target_scope">
           <el-radio-group :model-value="modalForm.target_scope" @change="handleScopeChange">
             <el-radio
               v-for="opt in TARGET_SCOPE_OPTIONS"
               :key="opt.value"
               :value="opt.value"
             >
-              {{ t(opt.labelKey) }}
+              {{ opt.labelKey }}
             </el-radio>
           </el-radio-group>
         </el-form-item>
 
         <el-form-item
           v-if="modalForm.target_scope !== 'all'"
-          :label="t(targetFieldLabelKey)"
+          :label="targetFieldLabelKey"
           prop="target_ids"
         >
           <el-select
@@ -193,7 +193,7 @@
             filterable
             clearable
             :loading="targetOptionsLoading"
-            :placeholder="t(targetFieldPlaceholderKey)"
+            :placeholder="targetFieldPlaceholderKey"
             class="w-full"
           >
             <el-option
@@ -205,12 +205,12 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item :label="t('views.notice.content')" prop="content">
+        <el-form-item label="公告内容" prop="content">
           <el-input
             v-model="modalForm.content"
             type="textarea"
             :rows="5"
-            :placeholder="t('views.notice.contentPlaceholder')"
+            placeholder="请输入公告内容"
           />
         </el-form-item>
       </el-form>
@@ -221,7 +221,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { deptApi, roleApi, userApi } from '@/api'
 import {
   noticeApi,
@@ -259,17 +258,17 @@ interface NoticeFormModel {
 }
 
 const TARGET_SCOPE_OPTIONS: ReadonlyArray<{ value: NoticeTargetScope; labelKey: string }> = [
-  { value: 'all', labelKey: 'views.notice.scopeAll' },
-  { value: 'dept', labelKey: 'views.notice.scopeDept' },
-  { value: 'role', labelKey: 'views.notice.scopeRole' },
-  { value: 'user', labelKey: 'views.notice.scopeUser' },
+  { value: 'all', labelKey: '全部用户' },
+  { value: 'dept', labelKey: '指定部门' },
+  { value: 'role', labelKey: '指定角色' },
+  { value: 'user', labelKey: '指定用户' },
 ]
 
 const SCOPE_LABEL_MAP: Record<NoticeTargetScope, string> = {
-  all: 'views.notice.scopeAll',
-  dept: 'views.notice.scopeDept',
-  role: 'views.notice.scopeRole',
-  user: 'views.notice.scopeUser',
+  all: '全部用户',
+  dept: '指定部门',
+  role: '指定角色',
+  user: '指定用户',
 }
 
 const SCOPE_TAG_TYPE: Record<NoticeTargetScope, 'info' | 'primary' | 'warning' | 'success'> = {
@@ -279,7 +278,6 @@ const SCOPE_TAG_TYPE: Record<NoticeTargetScope, 'info' | 'primary' | 'warning' |
   user: 'success',
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<NoticeItem> | null>(null)
 const queryItems = ref<NoticeQuery>({})
@@ -340,7 +338,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<NoticeFormModel, NoticeFormModel, NoticeFormModel, { id: number }>({
-  name: () => t('views.notice.entityNotice'),
+  name: () => '通知公告',
   initForm: () => ({
     title: '',
     content: '',
@@ -383,30 +381,30 @@ const currentTargetOptions = computed<TargetOption[]>(() => {
 })
 
 const targetFieldLabelKey = computed(() => {
-  if (modalForm.value.target_scope === 'dept') return 'views.notice.targetDepts'
-  if (modalForm.value.target_scope === 'role') return 'views.notice.targetRoles'
-  return 'views.notice.targetUsers'
+  if (modalForm.value.target_scope === 'dept') return '目标部门'
+  if (modalForm.value.target_scope === 'role') return '目标角色'
+  return '目标用户'
 })
 
 const targetFieldPlaceholderKey = computed(() => {
-  if (modalForm.value.target_scope === 'dept') return 'views.notice.targetDeptsPlaceholder'
-  if (modalForm.value.target_scope === 'role') return 'views.notice.targetRolesPlaceholder'
-  return 'views.notice.targetUsersPlaceholder'
+  if (modalForm.value.target_scope === 'dept') return '请选择目标部门'
+  if (modalForm.value.target_scope === 'role') return '请选择目标角色'
+  return '请选择目标用户'
 })
 
 const targetFieldRequiredKey = computed(() => {
-  if (modalForm.value.target_scope === 'dept') return 'views.notice.targetDeptsRequired'
-  if (modalForm.value.target_scope === 'role') return 'views.notice.targetRolesRequired'
-  return 'views.notice.targetUsersRequired'
+  if (modalForm.value.target_scope === 'dept') return '请至少选择一个目标部门'
+  if (modalForm.value.target_scope === 'role') return '请至少选择一个目标角色'
+  return '请至少选择一个目标用户'
 })
 
 const formRules = computed<FormRules>(() => ({
-  title: [{ required: true, message: t('views.notice.noticeTitleRequired'), trigger: 'blur' }],
+  title: [{ required: true, message: '请输入公告标题', trigger: 'blur' }],
   target_ids: [
     {
       validator: (_rule, value: number[] | undefined, callback) => {
         if (modalForm.value.target_scope !== 'all' && (!value || value.length === 0)) {
-          callback(new Error(t(targetFieldRequiredKey.value)))
+          callback(new Error(targetFieldRequiredKey.value))
           return
         }
         callback()
@@ -443,12 +441,12 @@ function handleOpenEdit(row: NoticeItem): void {
 }
 
 async function handlePublish(row: NoticeItem): Promise<void> {
-  await feedback.confirm(t('views.notice.publishConfirm', { title: row.title }))
+  await feedback.confirm(`确认发布公告「${row.title}」并向目标范围用户推送站内信吗？`)
   publishingId.value = row.id
   try {
     const res = await noticeApi.publish({ id: row.id })
     feedback.message.success(
-      t('views.notice.publishSuccess', { count: res.data.target_count }),
+      `发布成功，已推送 ${res.data.target_count} 名用户`,
     )
     await tableRef.value?.reload()
   } finally {

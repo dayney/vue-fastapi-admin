@@ -9,10 +9,10 @@
           </el-avatar>
           <div>
             <h1 class="text-title font-semibold text-fg">
-              {{ t('views.workbench.greeting', { name: userStore.name }) }}
+              {{ `你好，${userStore.name}，祝你工作愉快` }}
             </h1>
             <p class="mt-1 text-body text-fg-secondary">
-              {{ siteStore.siteConfig.slogan || t('views.workbench.subtitle') }}
+              {{ siteStore.siteConfig.slogan || '基于 Vue 3.5 + TypeScript + Element Plus + Tailwind CSS v4 构建的企业级 RBAC 后台管理系统' }}
             </p>
           </div>
         </div>
@@ -25,11 +25,11 @@
       <section>
         <div class="mb-3 flex items-center justify-between">
           <h2 class="text-subtitle font-semibold text-fg">
-            {{ t('views.workbench.metricsTitle') }}
+            系统运行实时指标
           </h2>
           <el-button size="small" :loading="loading" @click="fetchDashboard">
             <AppIcon icon="material-symbols:refresh" size="xs" class="mr-1" />
-            {{ t('common.refresh') }}
+            刷新
           </el-button>
         </div>
 
@@ -57,16 +57,16 @@
         <section class="rounded-xl border border-default bg-surface p-5 shadow-card">
           <div class="mb-4 flex items-center justify-between">
             <h2 class="text-subtitle font-semibold text-fg">
-              {{ t('views.workbench.loginTrendTitle') }}
+              近 7 天登录趋势
             </h2>
             <div class="flex items-center gap-3 text-caption text-fg-secondary">
               <span class="inline-flex items-center gap-1">
                 <span class="h-2.5 w-2.5 rounded-full bg-success" />
-                {{ t('views.workbench.loginTrendSuccess') }}
+                成功
               </span>
               <span class="inline-flex items-center gap-1">
                 <span class="h-2.5 w-2.5 rounded-full bg-danger" />
-                {{ t('views.workbench.loginTrendFail') }}
+                失败
               </span>
             </div>
           </div>
@@ -81,7 +81,7 @@
                 <span class="font-medium text-fg">{{ point.date }}</span>
                 <span class="text-fg-secondary">
                   {{ point.success_count }} / {{ point.fail_count }}
-                  <span class="ml-1 text-fg-muted">({{ t('views.workbench.loginTrendTotal', { count: point.total_count }) }})</span>
+                  <span class="ml-1 text-fg-muted">({{ `总计 ${point.total_count}` }})</span>
                 </span>
               </div>
               <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-subtle">
@@ -96,17 +96,17 @@
               </div>
             </div>
           </div>
-          <el-empty v-else :description="t('common.noData')" :image-size="64" />
+          <el-empty v-else description="暂无数据" :image-size="64" />
         </section>
 
         <!-- 最近操作记录 -->
         <section class="rounded-xl border border-default bg-surface p-5 shadow-card">
           <div class="mb-4 flex items-center justify-between">
             <h2 class="text-subtitle font-semibold text-fg">
-              {{ t('views.workbench.recentOperateTitle') }}
+              最近操作记录
             </h2>
             <el-button type="primary" link @click="router.push('/system/operatelog')">
-              {{ t('views.workbench.viewAll') }}
+              查看全部
             </el-button>
           </div>
 
@@ -132,14 +132,14 @@
               </span>
             </div>
           </div>
-          <el-empty v-else :description="t('views.workbench.emptyLogs')" :image-size="64" />
+          <el-empty v-else description="暂无操作记录" :image-size="64" />
         </section>
       </div>
 
       <!-- 快捷导航入口 -->
       <section>
         <h2 class="mb-3 text-subtitle font-semibold text-fg">
-          {{ t('views.workbench.quickActions') }}
+          快捷管理入口
         </h2>
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <button
@@ -153,10 +153,10 @@
               <AppIcon :icon="entry.icon" size="lg" />
             </div>
             <span class="mt-3 text-subtitle font-semibold text-fg group-hover:text-primary">
-              {{ t(entry.titleKey) }}
+              {{ entry.titleKey }}
             </span>
             <span class="mt-1 text-caption text-fg-secondary">
-              {{ t(entry.descKey) }}
+              {{ entry.descKey }}
             </span>
           </button>
         </div>
@@ -168,7 +168,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
 import { monitorApi, type DashboardSummary } from '@/api/monitor'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
@@ -182,54 +181,53 @@ const QUICK_ENTRIES = [
   {
     path: '/system/online',
     icon: 'carbon:user-online',
-    titleKey: 'views.workbench.quickOnline',
-    descKey: 'views.workbench.quickOnlineDesc',
+    titleKey: '在线用户',
+    descKey: '监控活跃会话并支持强制下线',
   },
   {
     path: '/system/monitor',
     icon: 'carbon:activity',
-    titleKey: 'views.workbench.quickMonitor',
-    descKey: 'views.workbench.quickMonitorDesc',
+    titleKey: '服务监控',
+    descKey: '查看服务器 CPU、内存、磁盘与数据库状态',
   },
   {
     path: '/system/operatelog',
     icon: 'carbon:catalog',
-    titleKey: 'views.workbench.quickOperateLog',
-    descKey: 'views.workbench.quickOperateLogDesc',
+    titleKey: '操作日志',
+    descKey: '追溯业务操作记录与变更差异明细',
   },
   {
     path: '/system/errorlog',
     icon: 'carbon:warning-alt',
-    titleKey: 'views.workbench.quickErrorLog',
-    descKey: 'views.workbench.quickErrorLogDesc',
+    titleKey: '异常日志',
+    descKey: '排查未捕获异常堆栈并标记处理状态',
   },
   {
     path: '/system/user',
     icon: 'material-symbols:person-outline-rounded',
-    titleKey: 'views.workbench.quickUser',
-    descKey: 'views.workbench.quickUserDesc',
+    titleKey: '用户管理',
+    descKey: '维护组织成员、部门归属与角色分配',
   },
   {
     path: '/system/role',
     icon: 'carbon:user-role',
-    titleKey: 'views.workbench.quickRole',
-    descKey: 'views.workbench.quickRoleDesc',
+    titleKey: '角色授权',
+    descKey: '配置菜单可见性、控件权限与后端接口',
   },
   {
     path: '/system/menu',
     icon: 'material-symbols:list-alt-outline',
-    titleKey: 'views.workbench.quickMenu',
-    descKey: 'views.workbench.quickMenuDesc',
+    titleKey: '菜单与控件',
+    descKey: '编排动态路由树及页面内按钮/页签权限',
   },
   {
     path: '/system/auditlog',
     icon: 'ph:clipboard-text-bold',
-    titleKey: 'views.workbench.quickAudit',
-    descKey: 'views.workbench.quickAuditDesc',
+    titleKey: '审计日志',
+    descKey: '检索系统操作轨迹与请求响应报文',
   },
 ] as const
 
-const { t } = useI18n()
 const router = useRouter()
 const userStore = useUserStore()
 const siteStore = useSiteStore()
@@ -238,10 +236,10 @@ const loading = ref(false)
 const summary = ref<DashboardSummary | null>(null)
 
 function resolveBackupStatusText(status: number | undefined): string {
-  if (status === 1) return t('views.workbench.backupSuccess')
-  if (status === 2) return t('views.workbench.backupFailed')
-  if (status === 0) return t('views.workbench.backupRunning')
-  return t('views.workbench.backupNone')
+  if (status === 1) return '备份成功'
+  if (status === 2) return '备份失败'
+  if (status === 0) return '备份中'
+  return '暂无备份'
 }
 
 const metricCards = computed(() => {
@@ -250,33 +248,33 @@ const metricCards = computed(() => {
   return [
     {
       key: 'activeUsers',
-      label: t('views.workbench.activeUsers'),
+      label: '活跃用户',
       value: data ? String(data.active_user_count) : '-',
-      desc: t('views.workbench.activeUsersDesc', { total: data?.total_user_count ?? 0 }),
+      desc: `总账号数 ${data?.total_user_count ?? 0}`,
       icon: 'mdi:account-check-outline',
       iconClass: 'bg-primary-soft text-primary',
     },
     {
       key: 'onlineSessions',
-      label: t('views.workbench.onlineSessions'),
+      label: '在线会话',
       value: data ? String(data.online_session_count) : '-',
-      desc: t('views.workbench.onlineSessionsDesc'),
+      desc: '当前有效登录设备',
       icon: 'carbon:user-online',
       iconClass: 'bg-success-soft text-success',
     },
     {
       key: 'todayLogins',
-      label: t('views.workbench.todayLogins'),
+      label: '今日登录',
       value: data ? String(data.today_login_count) : '-',
-      desc: t('views.workbench.todayLoginsDesc'),
+      desc: '今日累计登录次数',
       icon: 'carbon:login',
       iconClass: 'bg-info-soft text-info',
     },
     {
       key: 'unprocessedErrors',
-      label: t('views.workbench.unprocessedErrors'),
+      label: '未处理异常',
       value: data ? String(data.unprocessed_error_count) : '-',
-      desc: t('views.workbench.unprocessedErrorsDesc'),
+      desc: '需及时排查的异常日志',
       icon: 'carbon:warning-alt',
       iconClass:
         (data?.unprocessed_error_count ?? 0) > 0
@@ -285,19 +283,19 @@ const metricCards = computed(() => {
     },
     {
       key: 'unreadMessages',
-      label: t('views.workbench.unreadMessages'),
+      label: '未读消息',
       value: data ? String(data.unread_notify_count) : '-',
-      desc: t('views.workbench.unreadMessagesDesc'),
+      desc: '当前账号未读站内信',
       icon: 'mdi:bell-outline',
       iconClass: 'bg-warning-soft text-warning',
     },
     {
       key: 'latestBackup',
-      label: t('views.workbench.latestBackup'),
-      value: backup ? resolveBackupStatusText(backup.status) : t('views.workbench.backupNone'),
+      label: '最近备份状态',
+      value: backup ? resolveBackupStatusText(backup.status) : '暂无备份',
       desc: backup
-        ? t('views.workbench.backupTimeDesc', { time: formatDateTime(backup.created_at, 'MM-DD HH:mm') })
-        : t('views.workbench.backupNone'),
+        ? `最近：${formatDateTime(backup.created_at, 'MM-DD HH:mm')}`
+        : '暂无备份',
       icon: 'carbon:data-backup',
       iconClass:
         backup?.status === 2

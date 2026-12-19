@@ -9,7 +9,7 @@
       <el-input
         v-model="modelValue"
         clearable
-        :placeholder="placeholder ?? t('views.menu.iconPlaceholder')"
+        :placeholder="placeholder ?? '选择或输入 Iconify 图标名称'"
       >
         <template #prepend>
           <div class="flex items-center justify-center text-fg-secondary">
@@ -23,7 +23,7 @@
       <el-input
         v-model="keyword"
         clearable
-        :placeholder="t('views.menu.iconSearchPlaceholder')"
+        placeholder="搜索图标名称，例如 user、home、cog..."
       >
         <template #prefix>
           <AppIcon icon="mdi:magnify" size="sm" />
@@ -49,7 +49,7 @@
       </div>
 
       <p class="border-t border-border-subtle pt-2 text-caption text-fg-muted">
-        {{ t('views.menu.iconTip') }}
+        支持从上方输入任意 Iconify 图标名称
       </p>
     </div>
   </el-popover>
@@ -57,7 +57,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { PRESET_ICONS } from '@/assets/icons'
 import AppIcon from './AppIcon.vue'
 
@@ -66,7 +65,6 @@ defineProps<{
 }>()
 
 const modelValue = defineModel<string>({ default: '' })
-const { t } = useI18n()
 const popoverVisible = ref(false)
 const keyword = ref('')
 

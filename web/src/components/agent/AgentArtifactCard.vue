@@ -8,7 +8,7 @@
       <div class="flex items-center gap-2">
         <AppIcon icon="mdi:file-table-outline" size="sm" class="text-primary" />
         <span class="text-body font-semibold text-fg">
-          {{ artifact.title || t('agent.artifact.importPreviewTitle') }}
+          {{ artifact.title || '批量导入校验预览' }}
         </span>
       </div>
       <span v-if="artifact.data.source_filename" class="truncate text-caption text-fg-muted">
@@ -18,10 +18,10 @@
 
     <div class="mt-2.5 flex flex-wrap gap-2">
       <el-tag type="info" size="small" effect="light">
-        {{ t('agent.artifact.totalRows', { count: artifact.data.total }) }}
+        {{ `总计 ${artifact.data.total} 行` }}
       </el-tag>
       <el-tag type="success" size="small" effect="light">
-        {{ t('agent.artifact.validRows', { count: artifact.data.valid_count }) }}
+        {{ `可导入 ${artifact.data.valid_count} 行` }}
       </el-tag>
       <el-tag
         v-if="artifact.data.invalid_count > 0"
@@ -29,7 +29,7 @@
         size="small"
         effect="light"
       >
-        {{ t('agent.artifact.errorRows', { count: artifact.data.invalid_count }) }}
+        {{ `异常 ${artifact.data.invalid_count} 行` }}
       </el-tag>
     </div>
 
@@ -38,7 +38,7 @@
       v-if="mappingEntries.length > 0"
       class="mt-2.5 flex flex-wrap items-center gap-1.5 text-caption text-fg-secondary"
     >
-      <span class="shrink-0">{{ t('agent.artifact.mappingLabel') }}</span>
+      <span class="shrink-0">字段映射：</span>
       <span
         v-for="[src, target] in mappingEntries"
         :key="src"
@@ -74,14 +74,14 @@
       class="mt-3 space-y-1.5 rounded-lg bg-danger-soft p-2.5"
     >
       <div class="text-caption font-semibold text-danger">
-        {{ t('agent.artifact.errorDetailsTitle') }}
+        异常行明细
       </div>
       <div
         v-for="(err, idx) in artifact.data.errors"
         :key="idx"
         class="text-caption text-fg"
       >
-        <span class="font-medium text-danger">{{ t('agent.artifact.rowLabel', { row: err.row }) }}：</span>
+        <span class="font-medium text-danger">{{ `第 ${err.row} 行` }}：</span>
         <span v-if="err.username" class="mr-1 font-medium text-fg">{{ err.username }}</span>
         <span>{{ err.message }}</span>
       </div>
@@ -97,11 +97,11 @@
       <div class="flex items-center gap-2">
         <AppIcon icon="mdi:table" size="sm" class="text-primary" />
         <span class="text-body font-semibold text-fg">
-          {{ artifact.title || t('agent.artifact.tableTitle') }}
+          {{ artifact.title || '查询结果预览' }}
         </span>
       </div>
       <span v-if="artifact.total !== undefined" class="text-caption text-fg-muted">
-        {{ t('agent.artifact.tableTotal', { count: artifact.total }) }}
+        {{ `共 ${artifact.total} 条` }}
       </span>
     </div>
 
@@ -137,7 +137,7 @@
           {{ artifact.data.filename }}
         </div>
         <div class="text-caption text-fg-muted">
-          {{ artifact.title || t('agent.artifact.exportTitle') }}
+          {{ artifact.title || '导出文件已就绪' }}
           <span>· {{ formatFileSize(artifact.data.size) }}</span>
         </div>
       </div>
@@ -150,7 +150,7 @@
       @click="handleDownload(artifact.data.token, artifact.data.filename)"
     >
       <AppIcon icon="mdi:download" size="xs" class="mr-1" />
-      {{ t('agent.artifact.downloadBtn') }}
+      下载文件
     </el-button>
   </div>
 
@@ -162,14 +162,14 @@
     <div class="flex items-center gap-2">
       <AppIcon icon="mdi:key-variant" size="sm" class="text-warning" />
       <span class="text-body font-semibold text-fg">
-        {{ memorySecret?.title || artifact.data.title || t('agent.artifact.secretTitle') }}
+        {{ memorySecret?.title || artifact.data.title || '一次性敏感信息' }}
       </span>
     </div>
 
     <!-- 内存中存在明文时展示遮罩切换 + 一键复制 -->
     <template v-if="memorySecret">
       <p class="mt-1.5 text-caption text-warning">
-        {{ memorySecret.warning || t('agent.artifact.secretWarning') }}
+        {{ memorySecret.warning || '仅本次内存展示，页面刷新后将自动隐藏' }}
       </p>
 
       <div class="mt-2.5 flex items-center gap-2 rounded-lg border border-default bg-surface px-3 py-2">
@@ -178,7 +178,7 @@
         </code>
 
         <el-tooltip
-          :content="secretRevealed ? t('agent.artifact.hideSecret') : t('agent.artifact.showSecret')"
+          :content="secretRevealed ? '隐藏明文' : '显示明文'"
           placement="top"
         >
           <el-button
@@ -200,7 +200,7 @@
           @click="handleCopySecret(memorySecret.value)"
         >
           <AppIcon icon="mdi:content-copy" size="xs" class="mr-1" />
-          {{ t('agent.artifact.copySecret') }}
+          一键复制
         </el-button>
       </div>
     </template>
@@ -211,14 +211,13 @@
       class="mt-2 flex items-center gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2.5 text-caption text-fg-muted"
     >
       <AppIcon icon="mdi:lock-outline" size="sm" class="shrink-0" />
-      <span>{{ t('agent.artifact.secretHiddenAfterRefresh') }}</span>
+      <span>敏感信息已自动隐藏，如需查看请重新重置密码</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { agentApi } from '@/api/agent'
 import { triggerBlobDownload } from '@/api/post'
 import AppIcon from '@/components/icon/AppIcon.vue'
@@ -230,7 +229,6 @@ const props = defineProps<{
   artifact: AgentArtifact
 }>()
 
-const { t } = useI18n()
 const agentStore = useAgentStore()
 
 const downloading = ref(false)
@@ -276,10 +274,10 @@ async function handleDownload(token: string, filename: string): Promise<void> {
   try {
     const blob = await agentApi.downloadExport(token)
     triggerBlobDownload(blob, filename)
-    feedback.message.success(t('agent.artifact.downloadSuccess', { name: filename }))
+    feedback.message.success(`开始下载：${filename}`)
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    feedback.message.error(t('agent.artifact.downloadFailed', { detail }))
+    feedback.message.error(`下载失败：${detail}`)
   } finally {
     downloading.value = false
   }
@@ -288,9 +286,9 @@ async function handleDownload(token: string, filename: string): Promise<void> {
 async function handleCopySecret(value: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(value)
-    feedback.message.success(t('agent.artifact.copySuccess'))
+    feedback.message.success('已复制到剪贴板')
   } catch {
-    feedback.message.error(t('agent.artifact.copyFailed'))
+    feedback.message.error('复制失败，请手动选中复制')
   }
 }
 </script>

@@ -20,11 +20,11 @@
               size="small"
               effect="light"
             >
-              {{ isDestructive ? t('agent.riskDestructive') : t('agent.riskWrite') }}
+              {{ isDestructive ? '高危' : '写入' }}
             </el-tag>
           </div>
           <p class="text-caption text-fg-muted">
-            {{ isDestructive ? t('agent.approval.titleDestructive') : t('agent.approval.titleWrite') }}
+            {{ isDestructive ? '高危操作二次确认' : '待确认写操作' }}
           </p>
         </div>
       </div>
@@ -36,7 +36,7 @@
 
     <!-- 只读提示 -->
     <p class="mt-2.5 text-caption text-fg-secondary">
-      {{ t('agent.approval.readOnlyHint') }}
+      只读确认卡片，如需调整参数请在对话中说明
     </p>
 
     <!-- 目标接口 -->
@@ -48,7 +48,7 @@
     <!-- Query 参数预览 -->
     <div v-if="hasParams" class="mt-2.5">
       <div class="mb-1 text-caption font-medium text-fg-secondary">
-        {{ t('agent.approval.queryParams') }}
+        查询参数
       </div>
       <pre class="app-scroll max-h-32 overflow-auto rounded-lg border border-border-subtle bg-canvas p-2.5 text-caption text-fg">{{ formattedParams }}</pre>
     </div>
@@ -56,7 +56,7 @@
     <!-- Body 参数预览 -->
     <div v-if="hasBody" class="mt-2.5">
       <div class="mb-1 text-caption font-medium text-fg-secondary">
-        {{ t('agent.approval.requestBody') }}
+        请求参数
       </div>
       <pre class="app-scroll max-h-44 overflow-auto rounded-lg border border-border-subtle bg-canvas p-2.5 text-caption text-fg">{{ formattedBody }}</pre>
     </div>
@@ -64,7 +64,7 @@
     <!-- 预览摘要 -->
     <div v-if="hasPreviewData" class="mt-2.5">
       <div class="mb-1 text-caption font-medium text-fg-secondary">
-        {{ t('agent.approval.previewSummary') }}
+        操作预览摘要
       </div>
       <pre class="app-scroll max-h-36 overflow-auto rounded-lg border border-border-subtle bg-canvas p-2.5 text-caption text-fg">{{ formattedPreviewData }}</pre>
     </div>
@@ -74,7 +74,7 @@
       v-if="approval.error_message"
       class="mt-2.5 rounded-lg bg-danger-soft px-2.5 py-2 text-caption text-danger"
     >
-      {{ t('agent.approval.errorPrefix', { detail: approval.error_message }) }}
+      {{ `失败原因：${approval.error_message}` }}
     </div>
 
     <!-- 过期提示 -->
@@ -82,13 +82,13 @@
       v-if="effectiveStatus === 'expired'"
       class="mt-2.5 rounded-lg bg-subtle px-2.5 py-2 text-caption text-fg-muted"
     >
-      {{ t('agent.approval.expiredNotice') }}
+      该审批单已过期，请重新发起指令
     </div>
 
     <!-- 底部时间与操作按钮 -->
     <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
       <span class="text-caption text-fg-muted">
-        {{ t('agent.approval.expiresAt', { time: formatDateTime(approval.expires_at) }) }}
+        {{ `过期时间：${formatDateTime(approval.expires_at)}` }}
       </span>
 
       <div v-if="effectiveStatus === 'pending'" class="flex items-center gap-2">
@@ -103,11 +103,11 @@
               v-model="rejectReason"
               type="textarea"
               :rows="2"
-              :placeholder="t('agent.approval.rejectPlaceholder')"
+              placeholder="可选：填写拒绝原因"
             />
             <div class="flex justify-end gap-2">
               <el-button size="small" @click="rejectPopoverVisible = false">
-                {{ t('common.cancel') }}
+                取消
               </el-button>
               <el-button
                 size="small"
@@ -115,13 +115,13 @@
                 :loading="loading"
                 @click="handleReject"
               >
-                {{ t('agent.approval.reject') }}
+                拒绝
               </el-button>
             </div>
           </div>
           <template #reference>
             <el-button size="small" :disabled="loading">
-              {{ t('agent.approval.reject') }}
+              拒绝
             </el-button>
           </template>
         </el-popover>
@@ -132,7 +132,7 @@
           :loading="loading"
           @click="handleApprove"
         >
-          {{ t('agent.approval.approve') }}
+          确认执行
         </el-button>
       </div>
     </div>
@@ -141,7 +141,6 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import type { AgentApprovalConfirmPayload, AgentApprovalItem, AgentApprovalStatus } from '@/types/agent'
 import { formatDateTime } from '@/utils/format'
@@ -160,7 +159,6 @@ const emit = defineEmits<{
   confirm: [approvalUid: string, payload: AgentApprovalConfirmPayload]
 }>()
 
-const { t } = useI18n()
 const rejectPopoverVisible = ref(false)
 const rejectReason = ref('')
 
@@ -210,18 +208,18 @@ const statusTagType = computed(() => {
 const statusLabel = computed(() => {
   switch (effectiveStatus.value) {
     case 'pending':
-      return t('agent.approval.statusPending')
+      return '待确认'
     case 'approved':
-      return t('agent.approval.statusApproved')
+      return '已批准'
     case 'executed':
-      return t('agent.approval.statusExecuted')
+      return '已执行'
     case 'rejected':
-      return t('agent.approval.statusRejected')
+      return '已拒绝'
     case 'failed':
-      return t('agent.approval.statusFailed')
+      return '执行失败'
     case 'expired':
     default:
-      return t('agent.approval.statusExpired')
+      return '已过期'
   }
 })
 

@@ -10,7 +10,7 @@
 - **核心框架**：Vue 3.5（`<script setup lang="ts">`）+ TypeScript `~6.0.3`（锁定 6.x 以兼容 `vue-tsc@3.4.2` 与 `typescript-eslint`）
 - **UI 组件库**：**Element Plus 2.14**（通过 `unplugin-vue-components` 按需自动导入 `el-*` 组件）
 - **样式引擎**：**Tailwind CSS v4**（`src/styles/main.css` + `src/styles/tokens.css` 语义化 Design Token，纯 CSS 零预处理器）
-- **状态、路由与国际化**：Pinia 4 + Vue Router 5 + Vue I18n 11
+- **状态与路由**：Pinia 4 + Vue Router 5（全量固定简体中文，无多语言）
 - **图标与工具**：`@iconify/vue`（封装于 `AppIcon.vue`）+ `@vueuse/core` + `axios`（统一封装于 `@/api/request.ts`）
 - **质量与测试**：ESLint 10 + `vue-tsc` + Vitest 5 + `pnpm check:tokens`
 
@@ -38,7 +38,7 @@
    - `src/views/` 禁止直接导入 `axios`，统一调用 `@/api` 模块；
    - 业务页面禁止裸用 `<el-tree-select>`，统一使用 `AppTreeSelect.vue`；
    - 禁止导入 `@element-plus/icons-vue`，图标统一走 `AppIcon.vue`。
-4. **禁止裸写业务文案与重复 DOM**：所有用户可见文本必须走 `useI18n()`（`t('...')`），并同步维护 `src/i18n/locales/zh-CN.json` 与 `en-US.json`；相同结构的卡片/Tab/按钮组必须抽离常量数组循环渲染。
+4. **禁止重复 DOM**：相同结构的卡片/Tab/按钮组必须抽离常量数组循环渲染，所有用户可见文本直接使用简体中文。
 
 ## 4. Design Token 语义类速查表（来自 `src/styles/main.css` `@theme`）
 

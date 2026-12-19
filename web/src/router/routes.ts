@@ -12,14 +12,14 @@ export const basicRoutes: AppRouteRecord[] = [
     name: 'WorkbenchRoot',
     path: '/workbench',
     component: Layout,
-    meta: { order: 1, titleKey: 'routes.workbench', icon: 'icon-park-outline:workbench' },
+    meta: { order: 1, titleKey: '工作台', icon: 'icon-park-outline:workbench' },
     children: [
       {
         path: '',
         component: () => import('@/views/workbench/index.vue'),
         name: 'Workbench',
         meta: {
-          titleKey: 'routes.workbench',
+          titleKey: '工作台',
           icon: 'icon-park-outline:workbench',
           affix: true,
         },
@@ -38,7 +38,7 @@ export const basicRoutes: AppRouteRecord[] = [
         component: () => import('@/views/profile/index.vue'),
         name: 'Profile',
         meta: {
-          titleKey: 'routes.profile',
+          titleKey: '个人中心',
           icon: 'mdi:account-circle-outline',
           affix: true,
         },
@@ -57,7 +57,7 @@ export const basicRoutes: AppRouteRecord[] = [
         name: 'RoleAuthorize',
         component: () => import('@/views/system/role/authorize/index.vue'),
         meta: {
-          titleKey: 'routes.roleAuthorize',
+          titleKey: '设置角色权限',
           icon: 'carbon:user-role',
         },
       },
@@ -69,7 +69,7 @@ export const basicRoutes: AppRouteRecord[] = [
     component: Layout,
     redirect: '/error-page/404',
     meta: {
-      titleKey: 'routes.errorPage',
+      titleKey: '错误页面',
       icon: 'mdi:alert-circle-outline',
       order: 99,
     },
@@ -130,7 +130,7 @@ export const basicRoutes: AppRouteRecord[] = [
     component: () => import('@/views/login/index.vue'),
     isHidden: true,
     meta: {
-      titleKey: 'routes.login',
+      titleKey: '登录',
       isHidden: true,
     },
   },

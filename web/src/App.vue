@@ -1,5 +1,5 @@
 <template>
-  <el-config-provider :locale="appStore.elLocale">
+  <el-config-provider :locale="zhCn">
     <MaintenanceView v-if="showMaintenance" />
     <router-view v-else />
     <WatermarkOverlay />
@@ -9,13 +9,13 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import MaintenanceView from '@/components/common/MaintenanceView.vue'
 import WatermarkOverlay from '@/components/common/WatermarkOverlay.vue'
-import { resolveRouteTitle } from '@/i18n'
-import { useAppStore, useUserStore } from '@/stores'
+import { useUserStore } from '@/stores'
 import { useSiteStore } from '@/stores/site'
+import { resolveRouteTitle } from '@/utils/routeTitle'
 
-const appStore = useAppStore()
 const siteStore = useSiteStore()
 const userStore = useUserStore()
 const route = useRoute()
@@ -36,7 +36,7 @@ function updateDocumentTitle(): void {
 }
 
 watch(
-  [() => appStore.locale, () => siteStore.siteConfig.name],
+  () => siteStore.siteConfig.name,
   () => {
     updateDocumentTitle()
   },

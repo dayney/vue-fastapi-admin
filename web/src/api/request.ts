@@ -5,7 +5,6 @@ import axios, {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios'
-import { i18n } from '@/i18n'
 import type { ApiErrorPayload, ApiResponse } from '@/types/api'
 import { getRefreshToken, getToken, setToken } from '@/utils/auth'
 import { feedback } from '@/utils/feedback'
@@ -28,23 +27,22 @@ export function registerUnauthorizedHandler(handler: UnauthorizedCallback): void
 }
 
 export function resolveResError(code: number | string | undefined, message?: string): string {
-  const { t } = i18n.global
   if (message) {
     return message
   }
   switch (code) {
     case 400:
-      return t('http.badRequest')
+      return '请求参数错误'
     case 401:
-      return t('http.unauthorized')
+      return '登录已过期，请重新登录'
     case 403:
-      return t('http.forbidden')
+      return '没有权限执行此操作'
     case 404:
-      return t('http.notFound')
+      return '请求的资源或接口不存在'
     case 500:
-      return t('http.serverError')
+      return '服务器异常，请稍后重试'
     default:
-      return code ? t('http.unknownError', { code: String(code) }) : t('http.networkError')
+      return code ? `请求异常（${String(code)}）` : '网络连接异常，请检查网络'
   }
 }
 

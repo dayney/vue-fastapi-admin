@@ -1,11 +1,9 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { http } from '@/api/request'
-import { normalizeLocale } from '@/i18n'
 import { useAppStore } from '@/stores/app'
 import type { ApiResponse } from '@/types/api'
 import type { PublicSiteConfigRaw, SiteConfigState } from '@/types/common'
-import { lStorage } from '@/utils/storage'
 
 function toBoolean(value: unknown): boolean {
   if (typeof value === 'boolean') return value
@@ -37,7 +35,6 @@ function createDefaultSiteConfig(): SiteConfigState {
     loginWelcome: '',
     supportContact: '',
     watermarkTemplate: '',
-    defaultLocale: 'zh-CN',
     defaultDark: false,
     watermarkEnabled: false,
     maintenanceMode: false,
@@ -66,9 +63,6 @@ function applyDocumentBranding(config: SiteConfigState): void {
 
 function applySiteDefaults(config: SiteConfigState): void {
   const appStore = useAppStore()
-  if (lStorage.get<string>('locale') === null && config.defaultLocale) {
-    appStore.locale = normalizeLocale(config.defaultLocale)
-  }
   if (typeof window !== 'undefined' && !window.localStorage.getItem('vueuse-color-scheme')) {
     appStore.setDark(config.defaultDark)
   }
@@ -108,7 +102,6 @@ export const useSiteStore = defineStore('site', () => {
           loginWelcome: toStringVal(raw['site.login_welcome']),
           supportContact: toStringVal(raw['site.support_contact']),
           watermarkTemplate: toStringVal(raw['site.watermark_template']),
-          defaultLocale: toStringVal(raw['site.default_locale'], 'zh-CN'),
           defaultDark: toBoolean(raw['site.default_dark']),
           watermarkEnabled: toBoolean(raw['site.watermark_enabled']),
           maintenanceMode: toBoolean(raw['site.maintenance_mode']),

@@ -6,7 +6,7 @@
     >
       <img
         :src="displayImageUrl"
-        :alt="t('components.upload.preview')"
+        alt="预览"
         class="h-full w-full object-cover"
       />
       <div
@@ -43,17 +43,17 @@
           :icon="uploading ? 'svg-spinners:ring-resize' : 'material-symbols:add-photo-alternate-outline'"
           size="xl"
         />
-        <span class="text-caption">{{ t('components.upload.clickToUpload') }}</span>
+        <span class="text-caption">点击上传</span>
       </div>
     </el-upload>
 
     <p v-if="showTip" class="text-caption text-fg-muted">
-      {{ t('components.upload.imageLimitTip', { accept: acceptLabel, size: maxSizeMb }) }}
+      {{ `支持 ${acceptLabel} 格式，单张不超过 ${maxSizeMb} MB` }}
     </p>
 
-    <el-dialog v-model="previewVisible" :title="t('components.upload.preview')" width="520px" align-center>
+    <el-dialog v-model="previewVisible" title="预览" width="520px" align-center>
       <div class="flex justify-center">
-        <img :src="displayImageUrl" :alt="t('components.upload.preview')" class="max-h-96 rounded-lg object-contain" />
+        <img :src="displayImageUrl" alt="预览" class="max-h-96 rounded-lg object-contain" />
       </div>
     </el-dialog>
   </div>
@@ -62,7 +62,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { UploadRawFile, UploadRequestOptions } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { http } from '@/api/request'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import type { ApiResponse } from '@/types/api'
@@ -101,7 +100,6 @@ const emit = defineEmits<{
   removed: []
 }>()
 
-const { t } = useI18n()
 const uploading = ref(false)
 const previewVisible = ref(false)
 const uploadedUrl = ref('')
@@ -124,7 +122,7 @@ const acceptLabel = computed(() =>
 function handleBeforeUpload(rawFile: UploadRawFile): boolean {
   const maxBytes = props.maxSizeMb * 1024 * 1024
   if (rawFile.size > maxBytes) {
-    feedback.message.error(t('components.upload.sizeExceeded', { size: props.maxSizeMb }))
+    feedback.message.error(`文件大小不能超过 ${props.maxSizeMb} MB`)
     return false
   }
   return true
@@ -150,7 +148,7 @@ async function handleCustomUpload(options: UploadRequestOptions): Promise<void> 
     uploadedUrl.value = record.url
     modelValue.value = props.valueMode === 'id' ? record.id : record.url
     emit('uploaded', record)
-    feedback.message.success(res.msg || t('components.upload.uploadSuccess'))
+    feedback.message.success(res.msg || '上传成功')
     options.onSuccess(res)
   } catch (err) {
     options.onError(err as never)

@@ -41,7 +41,6 @@ export interface SiteConfigState {
   loginWelcome: string
   supportContact: string
   watermarkTemplate: string
-  defaultLocale: string
   defaultDark: boolean
   watermarkEnabled: boolean
   maintenanceMode: boolean

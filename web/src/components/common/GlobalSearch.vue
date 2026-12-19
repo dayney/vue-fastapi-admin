@@ -14,7 +14,7 @@
           ref="inputRef"
           v-model="keyword"
           clearable
-          :placeholder="t('components.globalSearch.placeholder')"
+          placeholder="搜索菜单名称或路由路径..."
           @keydown.down.prevent="moveSelection(1)"
           @keydown.up.prevent="moveSelection(-1)"
           @keydown.enter.prevent="confirmSelection"
@@ -23,7 +23,7 @@
     </template>
 
     <div v-if="filteredItems.length === 0" class="py-8">
-      <el-empty :description="t('components.globalSearch.empty')" :image-size="64" />
+      <el-empty description="未找到匹配的菜单页面" :image-size="64" />
     </div>
 
     <ul v-else class="app-scroll max-h-80 space-y-1">
@@ -54,12 +54,12 @@
     <template #footer>
       <div class="flex items-center justify-between text-caption text-fg-muted">
         <div class="flex items-center gap-4">
-          <span>{{ t('components.globalSearch.navigateTip') }}</span>
-          <span>{{ t('components.globalSearch.selectTip') }}</span>
-          <span>{{ t('components.globalSearch.closeTip') }}</span>
+          <span>↑↓ 切换</span>
+          <span>Enter 打开</span>
+          <span>Esc 关闭</span>
         </div>
         <span class="rounded border border-default bg-subtle px-1.5 py-0.5">
-          {{ t('components.globalSearch.shortcutHint') }}
+          Ctrl K / Cmd K
         </span>
       </div>
     </template>
@@ -70,9 +70,8 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import type { InputInstance } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
-import { resolveRouteTitle } from '@/i18n'
+import { resolveRouteTitle } from '@/utils/routeTitle'
 import { usePermissionStore } from '@/stores/permission'
 import type { AppRouteRecord } from '@/types/router'
 import { isExternalUrl } from '@/utils/format'
@@ -86,7 +85,6 @@ interface SearchMenuItem {
 
 const visible = defineModel<boolean>('visible', { default: false })
 
-const { t } = useI18n()
 const router = useRouter()
 const permissionStore = usePermissionStore()
 

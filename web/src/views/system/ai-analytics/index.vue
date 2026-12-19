@@ -1,17 +1,17 @@
 <template>
   <PageContainer
-    :title="t('views.aiAnalytics.title')"
+    title="AI 用量与开销统计"
   >
     <template #subtitle>
       <span class="hidden text-caption text-fg-muted xl:inline">
-        {{ t('views.aiAnalytics.subtitle') }}
+        监控各部门与个人的模型调用、Token 消耗及费用趋势（快照计价，不可篡改）
       </span>
     </template>
 
     <template #action>
       <el-button :loading="loading" @click="reloadAll">
         <AppIcon icon="material-symbols:refresh" size="sm" class="mr-1" />
-        {{ t('common.refresh') }}
+        刷新
       </el-button>
       <el-button
         v-permission="'system:ai_analytics:export'"
@@ -20,7 +20,7 @@
         @click="handleExportCsv"
       >
         <AppIcon icon="material-symbols:download" size="sm" class="mr-1" />
-        {{ t('views.aiAnalytics.filters.exportCsv') }}
+        导出 CSV
       </el-button>
     </template>
 
@@ -38,7 +38,7 @@
               :key="item.value"
               :value="item.value"
             >
-              {{ t(item.labelKey) }}
+              {{ item.labelKey }}
             </el-radio-button>
           </el-radio-group>
 
@@ -47,8 +47,8 @@
             type="daterange"
             value-format="YYYY-MM-DD"
             :clearable="false"
-            :start-placeholder="t('views.aiAnalytics.filters.rangeStart')"
-            :end-placeholder="t('views.aiAnalytics.filters.rangeEnd')"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
             class="w-60!"
             @update:model-value="handleCustomDateChange"
           />
@@ -56,13 +56,13 @@
           <el-select
             v-model="granularity"
             class="w-28!"
-            :placeholder="t('views.aiAnalytics.filters.granularity')"
+            placeholder="粒度"
             @change="fetchTrend"
           >
             <el-option
               v-for="item in GRANULARITY_OPTIONS"
               :key="item.value"
-              :label="t(item.labelKey)"
+              :label="item.labelKey"
               :value="item.value"
             />
           </el-select>
@@ -72,14 +72,14 @@
               v-model="selectedDeptId"
               :data="deptTree"
               clearable
-              :placeholder="t('views.aiAnalytics.filters.deptPlaceholder')"
+              placeholder="全部可见部门"
               @update:model-value="handleDeptFilterChange"
             />
           </div>
 
           <div class="flex items-center gap-1.5 rounded-lg border border-border-subtle bg-subtle px-2.5 py-1">
             <span class="text-caption text-fg-secondary">
-              {{ t('views.aiAnalytics.filters.includeChildren') }}
+              含子部门
             </span>
             <el-switch
               :model-value="includeChildren"
@@ -92,7 +92,7 @@
             v-model="selectedModelCode"
             clearable
             class="w-44!"
-            :placeholder="t('views.aiAnalytics.filters.modelPlaceholder')"
+            placeholder="全部模型"
             @change="handleGlobalFilterChange"
           >
             <el-option
@@ -120,18 +120,15 @@
         >
           <span>
             {{
-              t('views.aiAnalytics.filters.periodRange', {
-                start: overview.period.start_date,
-                end: overview.period.end_date,
-              })
+              `统计区间：${overview.period.start_date} ~ ${overview.period.end_date}`
             }}
           </span>
           <span>
-            {{ t('views.aiAnalytics.kpi.momLabel') }}:
+            环比:
             {{ overview.period.mom_start_date }} ~ {{ overview.period.mom_end_date }}
           </span>
           <span>
-            {{ t('views.aiAnalytics.kpi.yoyLabel') }}:
+            同比:
             {{ overview.period.yoy_start_date }} ~ {{ overview.period.yoy_end_date }}
           </span>
         </div>
@@ -167,10 +164,10 @@
               {{ card.subline }}
             </p>
             <div v-if="overview" class="mt-3 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
-              <el-tooltip :content="t('views.aiAnalytics.kpi.prevValueTip', { value: card.momPrevText })" placement="top">
+              <el-tooltip :content="`基期：${card.momPrevText}`" placement="top">
                 <el-tag :type="resolveRateTagType(card.momRate, card.momIsNew)" size="small" effect="light">
                   <span class="inline-flex items-center gap-0.5">
-                    <span>{{ t('views.aiAnalytics.kpi.momLabel') }}</span>
+                    <span>环比</span>
                     <AppIcon
                       v-if="!card.momIsNew && card.momRate !== null && card.momRate !== 0"
                       :icon="card.momRate > 0 ? 'material-symbols:trending-up' : 'material-symbols:trending-down'"
@@ -181,10 +178,10 @@
                 </el-tag>
               </el-tooltip>
 
-              <el-tooltip :content="t('views.aiAnalytics.kpi.prevValueTip', { value: card.yoyPrevText })" placement="top">
+              <el-tooltip :content="`基期：${card.yoyPrevText}`" placement="top">
                 <el-tag :type="resolveRateTagType(card.yoyRate, card.yoyIsNew)" size="small" effect="light">
                   <span class="inline-flex items-center gap-0.5">
-                    <span>{{ t('views.aiAnalytics.kpi.yoyLabel') }}</span>
+                    <span>同比</span>
                     <AppIcon
                       v-if="!card.yoyIsNew && card.yoyRate !== null && card.yoyRate !== 0"
                       :icon="card.yoyRate > 0 ? 'material-symbols:trending-up' : 'material-symbols:trending-down'"
@@ -216,7 +213,7 @@
                     size="small"
                     effect="plain"
                   >
-                    {{ t('views.aiAnalytics.kpi.momLabel') }} {{ formatRateText(topItem.momRate, topItem.momIsNew) }}
+                    环比 {{ formatRateText(topItem.momRate, topItem.momIsNew) }}
                   </el-tag>
                 </div>
               </div>
@@ -230,10 +227,10 @@
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-subtitle font-semibold text-fg">
-              {{ t('views.aiAnalytics.trend.title') }}
+              同比 / 环比趋势分析
             </h2>
             <p class="mt-0.5 text-caption text-fg-muted">
-              {{ t('views.aiAnalytics.trend.subtitle') }}
+              本期实线 · 环比虚线 · 同比点划线
             </p>
           </div>
           <el-radio-group :model-value="trendMetric" size="small" @change="handleTrendMetricChange">
@@ -242,7 +239,7 @@
               :key="item.value"
               :value="item.value"
             >
-              {{ t(item.labelKey) }}
+              {{ item.labelKey }}
             </el-radio-button>
           </el-radio-group>
         </div>
@@ -253,7 +250,7 @@
             v-if="!trendLoading && (!trendData || trendData.points.length === 0)"
             class="absolute inset-0 flex items-center justify-center bg-surface"
           >
-            <el-empty :description="t('views.aiAnalytics.trend.empty')" :image-size="64" />
+            <el-empty description="当前筛选区间暂无趋势数据" :image-size="64" />
           </div>
         </div>
       </section>
@@ -265,10 +262,10 @@
           <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="text-subtitle font-semibold text-fg">
-                {{ t('views.aiAnalytics.deptRank.title') }}
+                部门用量与开销排行
               </h2>
               <p class="mt-0.5 text-caption text-fg-muted">
-                {{ t('views.aiAnalytics.deptRank.subtitle') }}
+                点击柱条可下钻查看下级子部门
               </p>
             </div>
             <el-radio-group :model-value="deptSortBy" size="small" @change="handleDeptSortChange">
@@ -277,7 +274,7 @@
                 :key="item.value"
                 :value="item.value"
               >
-                {{ t(item.labelKey) }}
+                {{ item.labelKey }}
               </el-radio-button>
             </el-radio-group>
           </div>
@@ -291,7 +288,7 @@
                   :type="drillPath.length === 0 ? 'primary' : 'info'"
                   @click="handleDrillReset"
                 >
-                  {{ t('views.aiAnalytics.deptRank.rootCrumb') }}
+                  全部部门
                 </el-button>
               </el-breadcrumb-item>
               <el-breadcrumb-item
@@ -317,7 +314,7 @@
               @click="handleDrillBack"
             >
               <AppIcon icon="material-symbols:arrow-back" size="xs" class="mr-0.5" />
-              {{ t('views.aiAnalytics.deptRank.backParent') }}
+              返回上级
             </el-button>
           </div>
 
@@ -327,7 +324,7 @@
               v-if="!deptLoading && deptItems.length === 0"
               class="absolute inset-0 flex items-center justify-center bg-surface"
             >
-              <el-empty :description="t('views.aiAnalytics.deptRank.empty')" :image-size="64" />
+              <el-empty description="暂无部门排行数据" :image-size="64" />
             </div>
           </div>
         </section>
@@ -337,19 +334,19 @@
           <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="text-subtitle font-semibold text-fg">
-                {{ t('views.aiAnalytics.modelShare.title') }}
+                模型与供应商占比
               </h2>
               <p class="mt-0.5 text-caption text-fg-muted">
-                {{ t('views.aiAnalytics.modelShare.subtitle') }}
+                区分外部付费 API 与本地免费部署模型
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <el-tag type="primary" size="small" effect="light">
-                {{ t('views.aiAnalytics.modelShare.remoteSummary') }}:
+                外部调用:
                 {{ formatInteger(modelShare?.paid_calls ?? 0) }}
               </el-tag>
               <el-tag type="success" size="small" effect="light">
-                {{ t('views.aiAnalytics.modelShare.localSummary') }}:
+                本地调用:
                 {{ formatInteger(modelShare?.local_calls ?? 0) }}
               </el-tag>
             </div>
@@ -361,7 +358,7 @@
               v-if="!modelLoading && modelItems.length === 0"
               class="absolute inset-0 flex items-center justify-center bg-surface"
             >
-              <el-empty :description="t('views.aiAnalytics.modelShare.empty')" :image-size="64" />
+              <el-empty description="暂无模型调用记录" :image-size="64" />
             </div>
           </div>
 
@@ -378,8 +375,8 @@
               <el-tag :type="item.is_local ? 'success' : 'primary'" size="small" effect="plain">
                 {{
                   item.is_local
-                    ? t('views.aiAnalytics.modelShare.localTag')
-                    : t('views.aiAnalytics.modelShare.remoteTag')
+                    ? '本地免费'
+                    : '外部付费'
                 }}
               </el-tag>
               <span class="text-fg-secondary">{{ formatCurrency(item.cost) }}</span>
@@ -392,7 +389,7 @@
       <section class="space-y-3">
         <div class="flex items-center justify-between">
           <h2 class="text-subtitle font-semibold text-fg">
-            {{ t('views.aiAnalytics.users.title') }}
+            个人调用明细排行
           </h2>
         </div>
 
@@ -408,7 +405,7 @@
               v-model="userQueryItems.keyword"
               clearable
               class="w-56!"
-              :placeholder="t('views.aiAnalytics.users.keywordPlaceholder')"
+              placeholder="搜索用户名或账号"
             />
             <el-select
               v-model="userQueryItems.sort_by"
@@ -418,7 +415,7 @@
               <el-option
                 v-for="item in SORT_OPTIONS"
                 :key="item.value"
-                :label="t(item.labelKey)"
+                :label="item.labelKey"
                 :value="item.value"
               />
             </el-select>
@@ -426,23 +423,23 @@
 
           <el-table-column
             prop="username"
-            :label="t('views.aiAnalytics.users.colUsername')"
+            label="用户"
             min-width="130"
             show-overflow-tooltip
           />
           <el-table-column
             prop="dept_name"
-            :label="t('views.aiAnalytics.users.colDept')"
+            label="调用快照部门"
             min-width="150"
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <span>{{ row.dept_name || t('views.aiAnalytics.users.unassignedDept') }}</span>
+              <span>{{ row.dept_name || '未分配部门' }}</span>
             </template>
           </el-table-column>
           <el-table-column
             prop="calls"
-            :label="t('views.aiAnalytics.users.colCalls')"
+            label="调用次数"
             min-width="100"
             align="right"
           >
@@ -450,7 +447,7 @@
           </el-table-column>
           <el-table-column
             prop="conversation_turns"
-            :label="t('views.aiAnalytics.users.colTurns')"
+            label="对话轮次"
             min-width="100"
             align="right"
           >
@@ -458,7 +455,7 @@
           </el-table-column>
           <el-table-column
             prop="prompt_tokens"
-            :label="t('views.aiAnalytics.users.colPromptTokens')"
+            label="输入 Token"
             min-width="115"
             align="right"
           >
@@ -466,7 +463,7 @@
           </el-table-column>
           <el-table-column
             prop="completion_tokens"
-            :label="t('views.aiAnalytics.users.colCompletionTokens')"
+            label="输出 Token"
             min-width="115"
             align="right"
           >
@@ -474,7 +471,7 @@
           </el-table-column>
           <el-table-column
             prop="total_tokens"
-            :label="t('views.aiAnalytics.users.colTotalTokens')"
+            label="总 Token"
             min-width="115"
             align="right"
           >
@@ -484,7 +481,7 @@
           </el-table-column>
           <el-table-column
             prop="cost"
-            :label="t('views.aiAnalytics.users.colCost')"
+            label="开销金额"
             min-width="120"
             align="right"
           >
@@ -493,7 +490,7 @@
             </template>
           </el-table-column>
           <el-table-column
-            :label="t('views.aiAnalytics.users.colMomRate')"
+            label="环比增幅"
             min-width="120"
             align="center"
           >
@@ -508,7 +505,7 @@
             </template>
           </el-table-column>
           <el-table-column
-            :label="t('views.aiAnalytics.users.colTopModel')"
+            label="最常用模型"
             min-width="195"
             show-overflow-tooltip
           >
@@ -516,7 +513,7 @@
               <el-tag v-if="row.top_model_name || row.top_model_code" type="info" size="small" effect="plain">
                 {{ row.top_model_name || row.top_model_code }}
               </el-tag>
-              <span v-else class="text-fg-muted">{{ t('views.aiAnalytics.users.noTopModel') }}</span>
+              <span v-else class="text-fg-muted">-</span>
             </template>
           </el-table-column>
         </CrudTable>
@@ -528,7 +525,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import dayjs from 'dayjs'
-import { useI18n } from 'vue-i18n'
 import { aiAnalyticsApi, deptApi, triggerBlobDownload } from '@/api'
 import CrudTable from '@/components/crud/CrudTable.vue'
 import AppTreeSelect from '@/components/form/AppTreeSelect.vue'
@@ -609,32 +605,30 @@ interface KpiTopDeptsCardView {
 }
 
 const DATE_PRESET_OPTIONS: ReadonlyArray<{ value: DatePreset; labelKey: string }> = [
-  { value: '7d', labelKey: 'views.aiAnalytics.filters.preset7d' },
-  { value: '30d', labelKey: 'views.aiAnalytics.filters.preset30d' },
-  { value: 'thisMonth', labelKey: 'views.aiAnalytics.filters.presetThisMonth' },
-  { value: 'lastMonth', labelKey: 'views.aiAnalytics.filters.presetLastMonth' },
-  { value: 'custom', labelKey: 'views.aiAnalytics.filters.presetCustom' },
+  { value: '7d', labelKey: '近 7 天' },
+  { value: '30d', labelKey: '近 30 天' },
+  { value: 'thisMonth', labelKey: '本月' },
+  { value: 'lastMonth', labelKey: '上月' },
+  { value: 'custom', labelKey: '自定义' },
 ]
 
 const GRANULARITY_OPTIONS: ReadonlyArray<{ value: AnalyticsGranularity; labelKey: string }> = [
-  { value: 'day', labelKey: 'views.aiAnalytics.filters.granularityDay' },
-  { value: 'week', labelKey: 'views.aiAnalytics.filters.granularityWeek' },
-  { value: 'month', labelKey: 'views.aiAnalytics.filters.granularityMonth' },
+  { value: 'day', labelKey: '按日' },
+  { value: 'week', labelKey: '按周' },
+  { value: 'month', labelKey: '按月' },
 ]
 
 const METRIC_OPTIONS: ReadonlyArray<{ value: AnalyticsMetric; labelKey: string }> = [
-  { value: 'cost', labelKey: 'views.aiAnalytics.trend.metricCost' },
-  { value: 'calls', labelKey: 'views.aiAnalytics.trend.metricCalls' },
-  { value: 'tokens', labelKey: 'views.aiAnalytics.trend.metricTokens' },
+  { value: 'cost', labelKey: '开销金额' },
+  { value: 'calls', labelKey: '调用次数' },
+  { value: 'tokens', labelKey: 'Token 消耗' },
 ]
 
 const SORT_OPTIONS: ReadonlyArray<{ value: AnalyticsSortBy; labelKey: string }> = [
-  { value: 'cost', labelKey: 'views.aiAnalytics.deptRank.sortCost' },
-  { value: 'calls', labelKey: 'views.aiAnalytics.deptRank.sortCalls' },
-  { value: 'tokens', labelKey: 'views.aiAnalytics.deptRank.sortTokens' },
+  { value: 'cost', labelKey: '按开销' },
+  { value: 'calls', labelKey: '按调用' },
+  { value: 'tokens', labelKey: '按 Token' },
 ]
-
-const { t } = useI18n()
 
 function resolvePresetRange(preset: Exclude<DatePreset, 'custom'>): [string, string] {
   const today = dayjs()
@@ -734,8 +728,8 @@ function formatMetricValue(val: number, metric: AnalyticsMetric): string {
 }
 
 function formatRateText(rate: number | null, isNew: boolean): string {
-  if (isNew || rate === null) return t('views.aiAnalytics.kpi.newBadge')
-  if (rate === 0) return t('views.aiAnalytics.kpi.flatRate')
+  if (isNew || rate === null) return '新增'
+  if (rate === 0) return '持平'
   const sign = rate > 0 ? '+' : ''
   return `${sign}${rate.toFixed(2)}%`
 }
@@ -762,7 +756,7 @@ const kpiCards = computed<Array<KpiMetricCardView | KpiTopDeptsCardView>>(() => 
     {
       kind: 'metric',
       key: 'totalCost',
-      label: t('views.aiAnalytics.kpi.totalCost'),
+      label: '总开销金额',
       value: cost ? formatCurrency(cost.current) : '-',
       unit: currency.value,
       subline: '',
@@ -778,9 +772,9 @@ const kpiCards = computed<Array<KpiMetricCardView | KpiTopDeptsCardView>>(() => 
     {
       kind: 'metric',
       key: 'totalCalls',
-      label: t('views.aiAnalytics.kpi.totalCalls'),
+      label: '总调用次数',
       value: calls ? formatInteger(calls.current) : '-',
-      unit: t('views.aiAnalytics.kpi.callsUnit'),
+      unit: '次',
       subline: '',
       icon: 'carbon:api',
       iconClass: 'bg-success-soft text-success',
@@ -794,11 +788,11 @@ const kpiCards = computed<Array<KpiMetricCardView | KpiTopDeptsCardView>>(() => 
     {
       kind: 'metric',
       key: 'totalTokens',
-      label: t('views.aiAnalytics.kpi.totalTokensAndUsers'),
+      label: '总 Token / 活跃人数',
       value: tokens ? formatCompactTokens(tokens.current) : '-',
-      unit: t('views.aiAnalytics.kpi.tokensLabel'),
+      unit: 'Token',
       subline: users
-        ? `${t('views.aiAnalytics.kpi.activeUsersLabel')}: ${formatInteger(users.current)} ${t('views.aiAnalytics.kpi.usersUnit')}`
+        ? `活跃: ${formatInteger(users.current)} 人`
         : '',
       icon: 'carbon:chart-multitype',
       iconClass: 'bg-info-soft text-info',
@@ -812,14 +806,14 @@ const kpiCards = computed<Array<KpiMetricCardView | KpiTopDeptsCardView>>(() => 
     {
       kind: 'topDepts',
       key: 'topDepts',
-      label: t('views.aiAnalytics.kpi.topDepts'),
+      label: 'Top 1 部门高亮',
       icon: 'carbon:trophy',
       iconClass: 'bg-warning-soft text-warning',
       topItems: [
         {
           key: 'topCost',
-          title: t('views.aiAnalytics.kpi.topCostDept'),
-          deptName: topCost?.dept_name || t('views.aiAnalytics.kpi.noDeptData'),
+          title: '开销最高',
+          deptName: topCost?.dept_name || '暂无部门数据',
           valueText: topCost ? formatCurrency(topCost.cost) : '-',
           hasData: Boolean(topCost),
           momRate: topCost?.mom_rate ?? 0,
@@ -827,10 +821,10 @@ const kpiCards = computed<Array<KpiMetricCardView | KpiTopDeptsCardView>>(() => 
         },
         {
           key: 'topCalls',
-          title: t('views.aiAnalytics.kpi.topCallsDept'),
-          deptName: topCalls?.dept_name || t('views.aiAnalytics.kpi.noDeptData'),
+          title: '调用最高',
+          deptName: topCalls?.dept_name || '暂无部门数据',
           valueText: topCalls
-            ? `${formatInteger(topCalls.calls)} ${t('views.aiAnalytics.kpi.callsUnit')}`
+            ? `${formatInteger(topCalls.calls)} 次`
             : '-',
           hasData: Boolean(topCalls),
           momRate: topCalls?.mom_rate ?? 0,
@@ -857,9 +851,9 @@ useECharts(trendChartRef, (theme: EChartsThemeTokens): EChartsOption | null => {
   if (!data || data.points.length === 0) return null
 
   const metric = trendMetric.value
-  const labelCurrent = t('views.aiAnalytics.trend.seriesCurrent')
-  const labelMom = t('views.aiAnalytics.trend.seriesMom')
-  const labelYoy = t('views.aiAnalytics.trend.seriesYoy')
+  const labelCurrent = '本期'
+  const labelMom = '环比基期'
+  const labelYoy = '同比去年'
   const captionText = buildChartTextStyle(theme.textSecondary, theme.captionSize)
   const tooltipText = buildChartTextStyle(theme.textPrimary, theme.captionSize)
 
@@ -1002,15 +996,15 @@ useECharts(
           const item = items[idx]
           if (!item) return ''
           const lines = [
-            `<div><strong>${escapeHtml(item.dept_name || t('views.aiAnalytics.deptRank.unassigned'))}</strong></div>`,
-            `<div>${escapeHtml(t('views.aiAnalytics.modelShare.costLabel'))}: ${escapeHtml(formatCurrency(item.cost))}</div>`,
-            `<div>${escapeHtml(t('views.aiAnalytics.modelShare.callsLabel'))}: ${escapeHtml(formatInteger(item.calls))}</div>`,
-            `<div>${escapeHtml(t('views.aiAnalytics.modelShare.tokensLabel'))}: ${escapeHtml(formatInteger(item.total_tokens))}</div>`,
-            `<div>${escapeHtml(t('views.aiAnalytics.deptRank.shareLabel'))}: ${item.share_rate.toFixed(2)}%</div>`,
-            `<div>${escapeHtml(t('views.aiAnalytics.kpi.momLabel'))}: ${escapeHtml(formatRateText(item.mom_rate, item.mom_is_new))} · ${escapeHtml(t('views.aiAnalytics.kpi.yoyLabel'))}: ${escapeHtml(formatRateText(item.yoy_rate, item.yoy_is_new))}</div>`,
+            `<div><strong>${escapeHtml(item.dept_name || '未分配部门')}</strong></div>`,
+            `<div>${escapeHtml('开销')}: ${escapeHtml(formatCurrency(item.cost))}</div>`,
+            `<div>${escapeHtml('调用')}: ${escapeHtml(formatInteger(item.calls))}</div>`,
+            `<div>${escapeHtml('Token')}: ${escapeHtml(formatInteger(item.total_tokens))}</div>`,
+            `<div>${escapeHtml('占比')}: ${item.share_rate.toFixed(2)}%</div>`,
+            `<div>${escapeHtml('环比')}: ${escapeHtml(formatRateText(item.mom_rate, item.mom_is_new))} · ${escapeHtml('同比')}: ${escapeHtml(formatRateText(item.yoy_rate, item.yoy_is_new))}</div>`,
           ]
           if (item.has_children && item.dept_id !== null) {
-            lines.push(`<div>(${escapeHtml(t('views.aiAnalytics.deptRank.drillHint'))})</div>`)
+            lines.push(`<div>(${escapeHtml('可下钻')})</div>`)
           }
           return lines.join('')
         },
@@ -1033,7 +1027,7 @@ useECharts(
       },
       yAxis: {
         type: 'category',
-        data: items.map((item) => item.dept_name || t('views.aiAnalytics.deptRank.unassigned')),
+        data: items.map((item) => item.dept_name || '未分配部门'),
         axisLine: { lineStyle: { color: theme.borderDefault } },
         axisLabel: captionText,
       },
@@ -1073,15 +1067,15 @@ useECharts(modelChartRef, (theme: EChartsThemeTokens): EChartsOption | null => {
         const item = data.items[idx]
         if (!item) return ''
         const tag = item.is_local
-          ? t('views.aiAnalytics.modelShare.localTag')
-          : t('views.aiAnalytics.modelShare.remoteTag')
+          ? '本地免费'
+          : '外部付费'
         const share = useCost ? item.cost_share_rate : item.calls_share_rate
         return [
           `<div><strong>${escapeHtml(item.model_name || item.model_code)}</strong> [${escapeHtml(tag)}]</div>`,
-          `<div>${escapeHtml(t('views.aiAnalytics.modelShare.costLabel'))}: ${escapeHtml(formatCurrency(item.cost))}</div>`,
-          `<div>${escapeHtml(t('views.aiAnalytics.modelShare.callsLabel'))}: ${escapeHtml(formatInteger(item.calls))}</div>`,
-          `<div>${escapeHtml(t('views.aiAnalytics.modelShare.tokensLabel'))}: ${escapeHtml(formatInteger(item.total_tokens))}</div>`,
-          `<div>${escapeHtml(t('views.aiAnalytics.modelShare.shareLabel'))}: ${share.toFixed(2)}%</div>`,
+          `<div>${escapeHtml('开销')}: ${escapeHtml(formatCurrency(item.cost))}</div>`,
+          `<div>${escapeHtml('调用')}: ${escapeHtml(formatInteger(item.calls))}</div>`,
+          `<div>${escapeHtml('Token')}: ${escapeHtml(formatInteger(item.total_tokens))}</div>`,
+          `<div>${escapeHtml('占比')}: ${share.toFixed(2)}%</div>`,
         ].join('')
       },
     },
@@ -1266,10 +1260,10 @@ async function handleExportCsv(): Promise<void> {
     })
     const filename = `ai-analytics-${dateRange.value[0]}_${dateRange.value[1]}-${currency.value}.csv`
     triggerBlobDownload(blob, filename)
-    feedback.message.success(t('views.aiAnalytics.filters.exportSuccess'))
+    feedback.message.success('报表导出成功')
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    feedback.message.error(t('views.aiAnalytics.filters.exportFailed', { detail }))
+    feedback.message.error(`报表导出失败：${detail}`)
   } finally {
     exporting.value = false
   }

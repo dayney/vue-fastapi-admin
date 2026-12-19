@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.operatelog.title')">
+  <PageContainer title="操作日志">
     <template #action>
       <el-button
         v-permission="'system:operatelog:export'"
@@ -9,7 +9,7 @@
         @click="handleExport"
       >
         <AppIcon icon="mdi:download-outline" size="sm" class="mr-1.5" />
-        {{ t('views.operatelog.exportBtn') }}
+        导出 CSV
       </el-button>
       <el-button
         v-permission="'system:operatelog:delete'"
@@ -20,7 +20,7 @@
         @click="handleBatchDelete"
       >
         <AppIcon icon="material-symbols:delete-outline" size="sm" class="mr-1.5" />
-        {{ t('views.operatelog.batchDeleteBtn') }}
+        批量删除
       </el-button>
     </template>
 
@@ -36,90 +36,90 @@
           v-model="queryItems.username"
           clearable
           class="w-36!"
-          :placeholder="t('views.operatelog.usernamePlaceholder')"
+          placeholder="操作人账号"
         />
         <el-input
           v-model="queryItems.type"
           clearable
           class="w-32!"
-          :placeholder="t('views.operatelog.typePlaceholder')"
+          placeholder="操作模块"
         />
         <DictSelect
           v-model="queryItems.sub_type"
           dict-type="system_operate_type"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.operatelog.subTypePlaceholder')"
+          placeholder="操作类型"
         />
         <el-select
           v-model="queryItems.success"
           clearable
           class="w-32!"
-          :placeholder="t('views.operatelog.successPlaceholder')"
+          placeholder="执行状态"
         >
-          <el-option :label="t('views.operatelog.successYes')" :value="true" />
-          <el-option :label="t('views.operatelog.successNo')" :value="false" />
+          <el-option label="成功" :value="true" />
+          <el-option label="失败" :value="false" />
         </el-select>
         <el-input
           v-model="queryItems.trace_id"
           clearable
           class="w-44!"
-          :placeholder="t('views.operatelog.traceIdPlaceholder')"
+          placeholder="TraceID"
         />
         <el-date-picker
           v-model="datetimeRange"
           type="datetimerange"
           value-format="YYYY-MM-DD HH:mm:ss"
-          :start-placeholder="t('views.operatelog.startTimePlaceholder')"
-          :end-placeholder="t('views.operatelog.endTimePlaceholder')"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
           class="w-88!"
         />
       </template>
 
       <el-table-column type="selection" width="48" align="center" />
-      <el-table-column prop="username" :label="t('views.operatelog.username')" min-width="105" show-overflow-tooltip />
-      <el-table-column prop="type" :label="t('views.operatelog.type')" min-width="105" show-overflow-tooltip />
-      <el-table-column prop="sub_type" :label="t('views.operatelog.subType')" width="105" align="center">
+      <el-table-column prop="username" label="操作人" min-width="105" show-overflow-tooltip />
+      <el-table-column prop="type" label="模块类型" min-width="105" show-overflow-tooltip />
+      <el-table-column prop="sub_type" label="操作类型" width="105" align="center">
         <template #default="{ row }">
           <DictTag dict-type="system_operate_type" :value="row.sub_type" />
         </template>
       </el-table-column>
-      <el-table-column prop="action" :label="t('views.operatelog.action')" min-width="200" show-overflow-tooltip />
-      <el-table-column prop="success" :label="t('views.operatelog.success')" width="85" align="center">
+      <el-table-column prop="action" label="操作描述" min-width="200" show-overflow-tooltip />
+      <el-table-column prop="success" label="状态" width="85" align="center">
         <template #default="{ row }">
           <el-tag :type="row.success ? 'success' : 'danger'" size="small" effect="light">
-            {{ row.success ? t('views.operatelog.successYes') : t('views.operatelog.successNo') }}
+            {{ row.success ? '成功' : '失败' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="user_ip" :label="t('views.operatelog.userIp')" min-width="125" show-overflow-tooltip>
+      <el-table-column prop="user_ip" label="请求 IP" min-width="125" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.user_ip || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="trace_id" :label="t('views.operatelog.traceId')" min-width="140" show-overflow-tooltip>
+      <el-table-column prop="trace_id" label="TraceID" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.trace_id || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="created_at" :label="t('views.operatelog.createdAt')" min-width="165" align="center">
+      <el-table-column prop="created_at" label="操作时间" min-width="165" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="130" align="center" fixed="right">
+      <el-table-column label="操作" width="130" align="center" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link @click="openDetail(row as OperateLogItem)">
-            {{ t('views.operatelog.detailBtn') }}
+            详情
           </el-button>
           <el-popconfirm
             v-if="hasPerm('system:operatelog:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDeleteSingle(row.id)"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -129,53 +129,53 @@
 
     <el-drawer
       v-model="drawerVisible"
-      :title="t('views.operatelog.drawerTitle')"
+      title="操作日志详情"
       size="680px"
       destroy-on-close
     >
       <div v-if="detailLoading && !activeDetail" class="py-10 text-center text-fg-muted">
-        {{ t('common.loading') }}
+        加载中...
       </div>
       <div v-else-if="activeDetail" class="space-y-5">
         <section>
-          <h3 class="mb-3 text-subtitle font-semibold text-fg">{{ t('views.operatelog.basicSection') }}</h3>
+          <h3 class="mb-3 text-subtitle font-semibold text-fg">基本信息</h3>
           <el-descriptions :column="2" border size="small">
-            <el-descriptions-item :label="t('views.operatelog.username')">
+            <el-descriptions-item label="操作人">
               {{ activeDetail.username || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.type')">
+            <el-descriptions-item label="模块类型">
               {{ activeDetail.type }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.subType')">
+            <el-descriptions-item label="操作类型">
               <DictTag dict-type="system_operate_type" :value="activeDetail.sub_type" />
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.success')">
+            <el-descriptions-item label="状态">
               <el-tag :type="activeDetail.success ? 'success' : 'danger'" size="small">
-                {{ activeDetail.success ? t('views.operatelog.successYes') : t('views.operatelog.successNo') }}
+                {{ activeDetail.success ? '成功' : '失败' }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.bizId')">
+            <el-descriptions-item label="业务 ID">
               {{ activeDetail.biz_id || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.userIp')">
+            <el-descriptions-item label="请求 IP">
               {{ activeDetail.user_ip || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.requestMethod')">
+            <el-descriptions-item label="请求方法">
               {{ activeDetail.request_method || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.createdAt')">
+            <el-descriptions-item label="操作时间">
               {{ formatDateTime(activeDetail.created_at) }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.requestUrl')" :span="2">
+            <el-descriptions-item label="请求 URL" :span="2">
               <span class="break-all">{{ activeDetail.request_url || '-' }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.traceId')" :span="2">
+            <el-descriptions-item label="TraceID" :span="2">
               <span class="break-all">{{ activeDetail.trace_id || '-' }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.userAgent')" :span="2">
+            <el-descriptions-item label="User-Agent" :span="2">
               <span class="break-all text-caption text-fg-secondary">{{ activeDetail.user_agent || '-' }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.operatelog.action')" :span="2">
+            <el-descriptions-item label="操作描述" :span="2">
               {{ activeDetail.action }}
             </el-descriptions-item>
           </el-descriptions>
@@ -183,36 +183,36 @@
 
         <!-- before / after 字段差异对照 -->
         <section>
-          <h3 class="mb-3 text-subtitle font-semibold text-fg">{{ t('views.operatelog.diffSection') }}</h3>
+          <h3 class="mb-3 text-subtitle font-semibold text-fg">字段变更对比（Before / After）</h3>
           <el-table v-if="diffRows.length > 0" :data="diffRows" border size="small" class="w-full">
-            <el-table-column prop="field" :label="t('views.operatelog.diffField')" min-width="130">
+            <el-table-column prop="field" label="字段名" min-width="130">
               <template #default="{ row }">
                 <div class="flex items-center gap-1.5">
                   <span class="font-medium text-fg">{{ row.field }}</span>
                   <el-tag v-if="row.changed" type="warning" size="small" effect="light">
-                    {{ t('views.operatelog.diffChangedTag') }}
+                    已变更
                   </el-tag>
                 </div>
               </template>
             </el-table-column>
-            <el-table-column prop="before" :label="t('views.operatelog.diffBefore')" min-width="170">
+            <el-table-column prop="before" label="变更前 (Before)" min-width="170">
               <template #default="{ row }">
                 <pre class="whitespace-pre-wrap break-all text-caption" :class="row.changed ? 'text-danger' : 'text-fg-secondary'">{{ row.before }}</pre>
               </template>
             </el-table-column>
-            <el-table-column prop="after" :label="t('views.operatelog.diffAfter')" min-width="170">
+            <el-table-column prop="after" label="变更后 (After)" min-width="170">
               <template #default="{ row }">
                 <pre class="whitespace-pre-wrap break-all text-caption" :class="row.changed ? 'text-success font-medium' : 'text-fg-secondary'">{{ row.after }}</pre>
               </template>
             </el-table-column>
           </el-table>
           <div v-else class="rounded-lg border border-default bg-subtle p-4 text-center text-caption text-fg-muted">
-            {{ t('views.operatelog.diffEmpty') }}
+            暂无字段变更对比数据
           </div>
         </section>
 
         <section v-if="activeDetail.extra">
-          <h3 class="mb-3 text-subtitle font-semibold text-fg">{{ t('views.operatelog.extraJsonSection') }}</h3>
+          <h3 class="mb-3 text-subtitle font-semibold text-fg">扩展信息 (extra JSON)</h3>
           <pre class="app-scroll max-h-64 rounded-lg border border-default bg-subtle p-3 text-caption text-fg">{{
             safeFormatJson(activeDetail.extra)
           }}</pre>
@@ -224,7 +224,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { operateLogApi, type OperateLogItem, type OperateLogQuery } from '@/api/logs'
 import CrudTable from '@/components/crud/CrudTable.vue'
 import DictSelect from '@/components/dict/DictSelect.vue'
@@ -245,7 +244,6 @@ interface DiffRow {
   changed: boolean
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<OperateLogItem> | null>(null)
 const queryItems = ref<OperateLogQuery>({})
@@ -357,9 +355,9 @@ async function handleExport(): Promise<void> {
       start_time: queryItems.value.start_time,
       end_time: queryItems.value.end_time,
     })
-    feedback.message.success(t('views.operatelog.exportSuccess'))
+    feedback.message.success('操作日志导出成功')
   } catch (err) {
-    const message = err instanceof Error ? err.message : t('http.serverError')
+    const message = err instanceof Error ? err.message : '服务器异常，请稍后重试'
     feedback.message.error(message)
   } finally {
     exporting.value = false
@@ -368,17 +366,17 @@ async function handleExport(): Promise<void> {
 
 async function handleDeleteSingle(id: number): Promise<void> {
   const res = await operateLogApi.delete({ id })
-  feedback.message.success(res.msg || t('common.deleteSuccess'))
+  feedback.message.success(res.msg || '删除成功')
   await tableRef.value?.reload()
 }
 
 async function handleBatchDelete(): Promise<void> {
   if (selectedIds.value.length === 0) return
-  await feedback.confirm(t('views.operatelog.batchDeleteConfirm', { count: selectedIds.value.length }))
+  await feedback.confirm(`确定要删除选中的 ${selectedIds.value.length} 条操作日志吗？`)
   deletingBatch.value = true
   try {
     const res = await operateLogApi.delete({ ids: selectedIds.value })
-    feedback.message.success(res.msg || t('common.deleteSuccess'))
+    feedback.message.success(res.msg || '删除成功')
     selectedIds.value = []
     await tableRef.value?.reload()
   } finally {

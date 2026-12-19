@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.config.title')">
+  <PageContainer title="参数配置">
     <template #action>
       <el-button
         v-permission="'system:config:create'"
@@ -7,7 +7,7 @@
         @click="handleAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.config.createConfig') }}
+        新增参数
       </el-button>
       <el-button
         v-permission="'system:config:refresh'"
@@ -17,7 +17,7 @@
         @click="handleRefreshCache"
       >
         <AppIcon icon="material-symbols:refresh" size="sm" class="mr-1.5" />
-        {{ t('views.config.refreshCache') }}
+        刷新缓存
       </el-button>
     </template>
 
@@ -34,12 +34,12 @@
           allow-create
           default-first-option
           class="w-48!"
-          :placeholder="t('views.config.categoryPlaceholder')"
+          placeholder="选择或输入分类"
         >
           <el-option
             v-for="cat in CATEGORY_OPTIONS"
             :key="cat.value"
-            :label="t(cat.labelKey)"
+            :label="cat.labelKey"
             :value="cat.value"
           />
         </el-select>
@@ -47,39 +47,39 @@
           v-model="queryItems.name"
           clearable
           class="w-48!"
-          :placeholder="t('views.config.namePlaceholder')"
+          placeholder="搜索参数名称"
         />
         <el-input
           v-model="queryItems.config_key"
           clearable
           class="w-52!"
-          :placeholder="t('views.config.keyPlaceholder')"
+          placeholder="搜索参数键名"
         />
       </template>
 
-      <el-table-column :label="t('views.config.name')" min-width="180" show-overflow-tooltip>
+      <el-table-column label="参数名称" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="inline-flex items-center gap-1.5">
             <span>{{ row.name }}</span>
             <el-tag v-if="row.is_builtin" type="info" size="small">
-              {{ t('views.config.builtinTag') }}
+              内置
             </el-tag>
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="config_key" :label="t('views.config.configKey')" min-width="210" show-overflow-tooltip>
+      <el-table-column prop="config_key" label="参数键名" min-width="210" show-overflow-tooltip>
         <template #default="{ row }">
           <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.config_key }}</code>
         </template>
       </el-table-column>
-      <el-table-column prop="category" :label="t('views.config.category')" width="110" align="center">
+      <el-table-column prop="category" label="参数分类" width="110" align="center">
         <template #default="{ row }">
           <el-tag type="info" size="small" effect="plain">{{ row.category }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.config.value')" min-width="180" show-overflow-tooltip>
+      <el-table-column label="参数键值" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
-          <el-tooltip v-if="!row.visible" :content="t('views.config.visibleTip')" placement="top">
+          <el-tooltip v-if="!row.visible" content="已脱敏隐藏（编辑时将自动读取真实值）" placement="top">
             <span class="inline-flex items-center gap-1 text-fg-muted">
               <AppIcon icon="material-symbols:visibility-off-outline" size="xs" />
               <span class="font-mono text-caption">{{ row.value }}</span>
@@ -88,24 +88,24 @@
           <span v-else class="font-mono text-caption text-fg">{{ row.value }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.config.valueType')" width="105" align="center">
+      <el-table-column label="值类型" width="105" align="center">
         <template #default="{ row }">
           <DictTag dict-type="infra_config_type" :value="row.value_type" />
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.config.isPublic')" width="90" align="center">
+      <el-table-column label="是否公开" width="90" align="center">
         <template #default="{ row }">
           <el-tag :type="row.is_public ? 'success' : 'info'" size="small">
-            {{ row.is_public ? t('views.config.publicTag') : t('views.config.privateTag') }}
+            {{ row.is_public ? '公开' : '内部' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="remark" :label="t('views.config.remark')" min-width="160" show-overflow-tooltip>
+      <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.remark || '-' }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="150" align="center" fixed="right">
+      <el-table-column label="操作" width="150" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="hasPerm('system:config:update')"
@@ -114,24 +114,24 @@
             :loading="editingId === row.id"
             @click="handleOpenEdit(row as ConfigItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <template v-if="hasPerm('system:config:delete')">
-            <el-tooltip v-if="row.is_builtin" :content="t('views.config.builtinKeyTip')" placement="top">
+            <el-tooltip v-if="row.is_builtin" content="内置参数禁止修改键名与删除" placement="top">
               <span>
                 <el-button type="danger" link disabled>
-                  {{ t('common.delete') }}
+                  删除
                 </el-button>
               </span>
             </el-tooltip>
             <el-popconfirm
               v-else
-              :title="t('common.deleteConfirm')"
+              title="确定删除该记录吗？"
               @confirm="handleDelete({ id: row.id })"
             >
               <template #reference>
                 <el-button type="danger" link>
-                  {{ t('common.delete') }}
+                  删除
                 </el-button>
               </template>
             </el-popconfirm>
@@ -153,50 +153,50 @@
         :rules="formRules"
         label-width="110px"
       >
-        <el-form-item :label="t('views.config.category')" prop="category">
+        <el-form-item label="参数分类" prop="category">
           <el-select
             v-model="modalForm.category"
             filterable
             allow-create
             default-first-option
             class="w-full"
-            :placeholder="t('views.config.categoryPlaceholder')"
+            placeholder="选择或输入分类"
           >
             <el-option
               v-for="cat in CATEGORY_OPTIONS"
               :key="cat.value"
-              :label="t(cat.labelKey)"
+              :label="cat.labelKey"
               :value="cat.value"
             />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('views.config.name')" prop="name">
-          <el-input v-model="modalForm.name" clearable :placeholder="t('views.config.namePlaceholder')" />
+        <el-form-item label="参数名称" prop="name">
+          <el-input v-model="modalForm.name" clearable placeholder="搜索参数名称" />
         </el-form-item>
-        <el-form-item :label="t('views.config.configKey')" prop="config_key">
+        <el-form-item label="参数键名" prop="config_key">
           <el-input
             v-model="modalForm.config_key"
             clearable
             :disabled="modalAction === 'edit' && modalForm.is_builtin"
-            :placeholder="t('views.config.keyPlaceholder')"
+            placeholder="搜索参数键名"
           />
         </el-form-item>
-        <el-form-item :label="t('views.config.valueType')" prop="value_type">
+        <el-form-item label="值类型" prop="value_type">
           <el-select
             v-model="modalForm.value_type"
             class="w-full"
-            :placeholder="t('views.config.valueTypeRequired')"
+            placeholder="请选择值类型"
             @change="handleValueTypeChange"
           >
             <el-option
               v-for="opt in VALUE_TYPE_OPTIONS"
               :key="opt.value"
-              :label="t(opt.labelKey)"
+              :label="opt.labelKey"
               :value="opt.value"
             />
           </el-select>
         </el-form-item>
-        <el-form-item :label="t('views.config.value')" prop="value">
+        <el-form-item label="参数键值" prop="value">
           <div v-if="modalForm.value_type === 'boolean'" class="flex items-center gap-3">
             <el-switch
               :model-value="modalForm.value.trim().toLowerCase() === 'true' || modalForm.value.trim() === '1'"
@@ -211,12 +211,12 @@
               v-model="modalForm.value"
               type="textarea"
               :rows="5"
-              :placeholder="t('views.config.valueJsonPlaceholder')"
+              placeholder="请输入合法 JSON 字符串"
             />
             <div class="flex justify-end">
               <el-button size="small" plain @click="handleFormatJson">
                 <AppIcon icon="material-symbols:code" size="xs" class="mr-1" />
-                {{ t('views.config.formatJson') }}
+                格式化 JSON
               </el-button>
             </div>
           </div>
@@ -224,7 +224,7 @@
             v-else-if="modalForm.value_type === 'number'"
             v-model="modalForm.value"
             clearable
-            :placeholder="t('views.config.valueNumberPlaceholder')"
+            placeholder="请输入合法数值"
           />
           <el-input
             v-else
@@ -232,29 +232,29 @@
             clearable
             :type="modalForm.visible ? 'text' : 'password'"
             :show-password="!modalForm.visible"
-            :placeholder="t('views.config.valuePlaceholder')"
+            placeholder="请输入参数键值"
           />
         </el-form-item>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.config.isPublic')" prop="is_public">
+          <el-form-item label="是否公开" prop="is_public">
             <el-switch
               :model-value="modalForm.is_public"
               @change="(val) => (modalForm.is_public = Boolean(val))"
             />
           </el-form-item>
-          <el-form-item :label="t('views.config.visible')" prop="visible">
+          <el-form-item label="列表可见" prop="visible">
             <el-switch
               :model-value="modalForm.visible"
               @change="(val) => (modalForm.visible = Boolean(val))"
             />
           </el-form-item>
         </div>
-        <el-form-item :label="t('views.config.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="2"
-            :placeholder="t('views.config.remarkPlaceholder')"
+            placeholder="请输入参数说明"
           />
         </el-form-item>
       </el-form>
@@ -265,7 +265,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import {
   configApi,
   type ConfigCreatePayload,
@@ -288,17 +287,17 @@ import { safeFormatJson } from '@/utils/format'
 defineOptions({ name: 'SystemConfig' })
 
 const CATEGORY_OPTIONS: ReadonlyArray<{ value: string; labelKey: string }> = [
-  { value: 'security', labelKey: 'views.config.categorySecurity' },
-  { value: 'infra', labelKey: 'views.config.categoryInfra' },
-  { value: 'site', labelKey: 'views.config.categorySite' },
-  { value: 'sys', labelKey: 'views.config.categorySys' },
+  { value: 'security', labelKey: '安全策略 (security)' },
+  { value: 'infra', labelKey: '基础设施 (infra)' },
+  { value: 'site', labelKey: '站点配置 (site)' },
+  { value: 'sys', labelKey: '系统默认 (sys)' },
 ]
 
 const VALUE_TYPE_OPTIONS: ReadonlyArray<{ value: ConfigValueType; labelKey: string }> = [
-  { value: 'string', labelKey: 'views.config.typeString' },
-  { value: 'number', labelKey: 'views.config.typeNumber' },
-  { value: 'boolean', labelKey: 'views.config.typeBoolean' },
-  { value: 'json', labelKey: 'views.config.typeJson' },
+  { value: 'string', labelKey: '字符串 (string)' },
+  { value: 'number', labelKey: '数字 (number)' },
+  { value: 'boolean', labelKey: '布尔 (boolean)' },
+  { value: 'json', labelKey: 'JSON (json)' },
 ]
 
 interface ConfigFormModel {
@@ -314,7 +313,6 @@ interface ConfigFormModel {
   remark: string
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 
 const tableRef = ref<CrudTableExpose<ConfigItem> | null>(null)
@@ -362,7 +360,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<ConfigFormModel, ConfigFormModel, ConfigFormModel, { id: number }>({
-  name: () => t('views.config.entityName'),
+  name: () => '系统参数',
   initForm: () => ({
     category: 'sys',
     name: '',
@@ -390,7 +388,7 @@ function validateConfigValue(_rule: unknown, rawVal: string, callback: (err?: Er
   if (vt === 'number') {
     const trimmed = value.trim()
     if (!trimmed || !Number.isFinite(Number(trimmed))) {
-      callback(new Error(t('views.config.valueNumberInvalid')))
+      callback(new Error('请输入有效的有限数字'))
       return
     }
     callback()
@@ -399,7 +397,7 @@ function validateConfigValue(_rule: unknown, rawVal: string, callback: (err?: Er
   if (vt === 'boolean') {
     const normalized = value.trim().toLowerCase()
     if (!['true', 'false', '1', '0'].includes(normalized)) {
-      callback(new Error(t('views.config.valueBooleanInvalid')))
+      callback(new Error('布尔类型仅支持 true 或 false'))
       return
     }
     callback()
@@ -409,15 +407,15 @@ function validateConfigValue(_rule: unknown, rawVal: string, callback: (err?: Er
     JSON.parse(value)
     callback()
   } catch {
-    callback(new Error(t('views.config.valueJsonInvalid')))
+    callback(new Error('JSON 格式不合法，请检查语法'))
   }
 }
 
 const formRules = computed<FormRules>(() => ({
-  category: [{ required: true, message: t('views.config.categoryRequired'), trigger: 'change' }],
-  name: [{ required: true, message: t('views.config.nameRequired'), trigger: 'blur' }],
-  config_key: [{ required: true, message: t('views.config.configKeyRequired'), trigger: 'blur' }],
-  value_type: [{ required: true, message: t('views.config.valueTypeRequired'), trigger: 'change' }],
+  category: [{ required: true, message: '请输入或选择参数分类', trigger: 'change' }],
+  name: [{ required: true, message: '请输入参数名称', trigger: 'blur' }],
+  config_key: [{ required: true, message: '请输入参数键名', trigger: 'blur' }],
+  value_type: [{ required: true, message: '请选择值类型', trigger: 'change' }],
   value: [{ validator: validateConfigValue, trigger: 'blur' }],
 }))
 
@@ -448,7 +446,7 @@ function handleFormatJson(): void {
     JSON.parse(modalForm.value.value)
     modalForm.value.value = safeFormatJson(modalForm.value.value)
   } catch {
-    feedback.message.error(t('views.config.valueJsonInvalid'))
+    feedback.message.error('JSON 格式不合法，请检查语法')
   }
 }
 
@@ -478,11 +476,11 @@ async function handleOpenEdit(row: ConfigItem): Promise<void> {
 }
 
 async function handleRefreshCache(): Promise<void> {
-  await feedback.confirm(t('views.config.refreshConfirm'))
+  await feedback.confirm('确定刷新系统参数缓存吗？')
   refreshing.value = true
   try {
     const res = await configApi.refreshCache()
-    feedback.message.success(res.msg || t('views.config.refreshSuccess'))
+    feedback.message.success(res.msg || '参数缓存刷新成功')
   } finally {
     refreshing.value = false
   }

@@ -4,13 +4,13 @@
     <!-- 1. 收起态：右下角悬浮球入口（全员可见） -->
     <el-tooltip
       v-if="agentStore.viewMode === 'collapsed'"
-      :content="t('agent.fabTooltip')"
+      content="打开 AI 助手"
       placement="left"
     >
       <button
         type="button"
         class="pointer-events-auto fixed bottom-6 right-6 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-fg-inverse shadow-elevated transition-transform hover:scale-105 active:scale-95"
-        :aria-label="t('agent.fabTooltip')"
+        aria-label="打开 AI 助手"
         @click="openDocked"
       >
         <AppIcon
@@ -36,7 +36,7 @@
       <div
         v-if="agentStore.viewMode === 'docked'"
         class="absolute left-0 top-0 z-30 flex h-5 w-5 cursor-nwse-resize items-center justify-center text-fg-muted hover:text-primary"
-        :title="t('agent.resizeHint')"
+        title="拖拽调整窗口尺寸"
         @mousedown.prevent="startResize"
       >
         <AppIcon icon="mdi:resize-bottom-right" size="xs" class="rotate-90" />
@@ -47,7 +47,7 @@
         <div class="flex min-w-0 items-center gap-2">
           <el-tooltip
             v-if="isFullscreen"
-            :content="t('agent.toggleSidebar')"
+            content="展开/收起会话栏"
             placement="bottom"
           >
             <button
@@ -70,12 +70,12 @@
             effect="light"
             class="shrink-0"
           >
-            {{ t('agent.streamingLabel') }}
+            正在思考并执行...
           </el-tag>
         </div>
 
         <div class="flex shrink-0 items-center gap-1">
-          <el-tooltip :content="t('agent.newChat')" placement="bottom">
+          <el-tooltip content="新建对话" placement="bottom">
             <button
               type="button"
               class="flex h-7 w-7 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-subtle hover:text-fg"
@@ -86,7 +86,7 @@
           </el-tooltip>
 
           <el-tooltip
-            :content="isFullscreen ? t('agent.exitFullscreen') : t('agent.expandFullscreen')"
+            :content="isFullscreen ? '收起为小窗' : '全屏工作台'"
             placement="bottom"
           >
             <button
@@ -101,7 +101,7 @@
             </button>
           </el-tooltip>
 
-          <el-tooltip :content="t('agent.collapse')" placement="bottom">
+          <el-tooltip content="收起" placement="bottom">
             <button
               type="button"
               class="flex h-7 w-7 items-center justify-center rounded-lg text-fg-secondary transition-colors hover:bg-subtle hover:text-fg"
@@ -146,10 +146,10 @@
             </div>
 
             <h2 class="mt-4 text-heading font-semibold text-fg">
-              {{ t('agent.emptyGreeting') }}
+              有什么可以帮您？
             </h2>
             <p class="mt-1.5 max-w-md text-balance text-body text-fg-secondary">
-              {{ t('agent.emptyHint') }}
+              支持查询与管理后台数据、批量导入 CSV/Excel 或直接粘贴花名册文本
             </p>
 
             <!-- 权限感知快捷指令胶囊（3~4 个） -->
@@ -186,7 +186,7 @@
             v-if="initialized && agentStore.availableModels.length === 0"
             class="mx-4 mb-1 rounded-lg bg-warning-soft px-3 py-1.5 text-center text-caption text-warning"
           >
-            {{ t('agent.noModelAvailable') }}
+            暂无可用模型，请联系管理员配置
           </div>
 
           <!-- 底部胶囊输入框 -->
@@ -216,16 +216,14 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
-import { resolveRouteTitle } from '@/i18n'
+import { resolveRouteTitle } from '@/utils/routeTitle'
 import { useAgentStore } from '@/stores/agent'
 import type { AgentApprovalConfirmPayload } from '@/types/agent'
 import AgentComposer from './AgentComposer.vue'
 import AgentMessageList from './AgentMessageList.vue'
 import AgentSidebar from './AgentSidebar.vue'
 
-const { t } = useI18n()
 const route = useRoute()
 const agentStore = useAgentStore()
 const initialized = ref(false)
@@ -233,7 +231,7 @@ const initialized = ref(false)
 const isFullscreen = computed(() => agentStore.viewMode === 'fullscreen')
 
 const activeHeaderTitle = computed(
-  () => agentStore.activeConversation?.title || t('agent.title'),
+  () => agentStore.activeConversation?.title || 'AI 智能助手',
 )
 
 const hasPendingApproval = computed(() =>

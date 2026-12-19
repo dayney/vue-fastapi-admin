@@ -1,6 +1,6 @@
 ---
 name: new-admin-page
-description: 在 vue-fastapi-admin 中新建或重构后台管理页面、CRUD 列表页、树形配置页或业务表单弹窗时使用。强制对齐 Vue 3.5 + TypeScript 6 + Element Plus 2.14 + Tailwind CSS v4 + Design Token + useCrud + i18n 规范。
+description: 在 vue-fastapi-admin 中新建或重构后台管理页面、CRUD 列表页、树形配置页或业务表单弹窗时使用。强制对齐 Vue 3.5 + TypeScript 6 + Element Plus 2.14 + Tailwind CSS v4 + Design Token + useCrud 规范（全量简体中文，无多语言）。
 ---
 
 # 新建后台管理页面标准流程（vue-fastapi-admin）
@@ -14,8 +14,8 @@ description: 在 vue-fastapi-admin 中新建或重构后台管理页面、CRUD �
 2. **定义强类型模型与 API 模块**
    - 在 `web/src/types/system.ts`（或独立领域类型文件）声明 `Item`、`Query`、`CreatePayload`、`UpdatePayload`，禁止使用 `any`。
    - 在 `web/src/api/` 新建或扩充接口模块，并在 `web/src/api/index.ts` 统一导出（业务视图禁止直接导入 `axios`）。
-3. **补齐双语国际化文案**
-   - 在 `web/src/i18n/locales/zh-CN.json` 与 `en-US.json` 对称新增 `views.<module>.*` 键（`tests/i18n-locale.spec.ts` 会校验双语键结构完整性）。
+3. **全量简体中文文案**
+   - 本项目不启用多语言，所有用户可见文本直接使用简体中文。
    - 模板与脚本中所有可见文案一律使用 `t('...')`，严禁硬编码中英文字符串。
 4. **严格按当前技术栈（Element Plus 2.14 + Tailwind CSS v4）拼装页面**
    - 根据页面形态对照黄金样本：
@@ -113,7 +113,6 @@ description: 在 vue-fastapi-admin 中新建或重构后台管理页面、CRUD �
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { demoApi } from '@/api'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
@@ -131,7 +130,6 @@ interface DemoFormModel {
   name: string
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<DemoItem> | null>(null)
 const queryItems = ref<DemoQuery>({})

@@ -2,8 +2,8 @@
   <ErrorPageView
     status-code="404"
     icon="custom:not-found"
-    title-key="views.errors.title404"
-    desc-key="views.errors.desc404"
+    title-key="页面不存在"
+    desc-key="抱歉，您访问的页面不存在或已被移除。"
   />
 </template>
 

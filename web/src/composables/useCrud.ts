@@ -1,6 +1,5 @@
 import { computed, ref, type Ref } from 'vue'
 import type { FormInstance } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import type { ApiResponse } from '@/types/api'
 import { feedback } from '@/utils/feedback'
 
@@ -26,7 +25,6 @@ export function useCrud<
   TUpdatePayload = TForm,
   TDeleteParams = Record<string, unknown>,
 >(options: UseCrudOptions<TForm, TCreatePayload, TUpdatePayload, TDeleteParams>) {
-  const { t } = useI18n()
   const modalVisible = ref(false)
   const modalAction = ref<CrudAction>('add')
   const modalLoading = ref(false)
@@ -34,9 +32,9 @@ export function useCrud<
   const modalForm = ref<TForm>(options.initForm()) as Ref<TForm>
 
   const actionLabelMap: Record<CrudAction, () => string> = {
-    add: () => t('common.add'),
-    edit: () => t('common.edit'),
-    view: () => t('common.view'),
+    add: () => '新增',
+    edit: () => '编辑',
+    view: () => '查看',
   }
 
   const modalTitle = computed(() => {
@@ -88,13 +86,13 @@ export function useCrud<
           throw new Error('doCreate handler is required for add action')
         }
         const res = await options.doCreate(modalForm.value as unknown as TCreatePayload)
-        feedback.message.success(res.msg || t('common.createSuccess'))
+        feedback.message.success(res.msg || '新增成功')
       } else {
         if (!options.doUpdate) {
           throw new Error('doUpdate handler is required for edit action')
         }
         const res = await options.doUpdate(modalForm.value as unknown as TUpdatePayload)
-        feedback.message.success(res.msg || t('common.updateSuccess'))
+        feedback.message.success(res.msg || '更新成功')
       }
       modalVisible.value = false
       afterSave?.()
@@ -111,7 +109,7 @@ export function useCrud<
     modalLoading.value = true
     try {
       const res = await options.doDelete(params)
-      feedback.message.success(res.msg || t('common.deleteSuccess'))
+      feedback.message.success(res.msg || '删除成功')
       await options.refresh()
     } finally {
       modalLoading.value = false

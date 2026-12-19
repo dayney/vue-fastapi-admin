@@ -329,16 +329,6 @@ _BUILTIN_CONFIG_SPECS: tuple[dict[str, Any], ...] = (
     {
         "category": "site",
         "type": "builtin",
-        "name": "默认语言",
-        "config_key": "site.default_locale",
-        "value": "zh-CN",
-        "value_type": ConfigValueType.STRING.value,
-        "is_builtin": True,
-        "is_public": True,
-    },
-    {
-        "category": "site",
-        "type": "builtin",
         "name": "默认暗色模式",
         "config_key": "site.default_dark",
         "value": "false",

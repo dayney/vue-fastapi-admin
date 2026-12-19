@@ -1,5 +1,4 @@
 import { onMounted, onUnmounted } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { feedback } from '@/utils/feedback'
 
 interface VersionManifest {
@@ -17,7 +16,6 @@ export function useVersionCheck(): void {
     return
   }
 
-  const { t } = useI18n()
   let timerId: number | null = null
   let checking = false
   let notified = false
@@ -56,9 +54,9 @@ export function useVersionCheck(): void {
       notified = true
       stopPolling()
       await feedback
-        .confirm(t('layout.newVersionMessage'), t('layout.newVersionTitle'), {
-          confirmButtonText: t('layout.newVersionRefresh'),
-          cancelButtonText: t('layout.newVersionLater'),
+        .confirm('检测到系统已发布新版本，刷新页面即可获取最新功能与修复，是否立即刷新？', '发现新版本', {
+          confirmButtonText: '立即刷新',
+          cancelButtonText: '稍后再说',
           type: 'info',
         })
         .then(() => {

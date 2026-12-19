@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.notice.title')">
+  <PageContainer title="通知公告与站内信">
     <div class="rounded-xl border border-default bg-surface p-4 shadow-card">
       <el-tabs
         :model-value="activeTab"
@@ -9,7 +9,7 @@
           v-for="tab in NOTICE_TABS"
           :key="tab.name"
           :name="tab.name"
-          :label="t(tab.labelKey)"
+          :label="tab.labelKey"
         >
           <component :is="tab.component" v-if="activeTab === tab.name" />
         </el-tab-pane>
@@ -20,7 +20,6 @@
 
 <script setup lang="ts">
 import { ref, type Component } from 'vue'
-import { useI18n } from 'vue-i18n'
 import PageContainer from '@/components/page/PageContainer.vue'
 import NoticeTab from './components/NoticeTab.vue'
 import NotifyRecordTab from './components/NotifyRecordTab.vue'
@@ -35,11 +34,10 @@ const NOTICE_TABS: ReadonlyArray<{
   labelKey: string
   component: Component
 }> = [
-  { name: 'notice', labelKey: 'views.notice.tabs.notice', component: NoticeTab },
-  { name: 'template', labelKey: 'views.notice.tabs.template', component: NotifyTemplateTab },
-  { name: 'record', labelKey: 'views.notice.tabs.record', component: NotifyRecordTab },
+  { name: 'notice', labelKey: '通知公告', component: NoticeTab },
+  { name: 'template', labelKey: '站内信模板', component: NotifyTemplateTab },
+  { name: 'record', labelKey: '站内信记录', component: NotifyRecordTab },
 ]
 
-const { t } = useI18n()
 const activeTab = ref<NoticeTabName>('notice')
 </script>

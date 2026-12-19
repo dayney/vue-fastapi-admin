@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.menu.title')">
+  <PageContainer title="菜单管理">
     <template #action>
       <el-button
         v-permission="'system:menu:create'"
@@ -7,7 +7,7 @@
         @click="handleOpenAddRoot"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.menu.createRootMenu') }}
+        新建根菜单
       </el-button>
     </template>
 
@@ -18,47 +18,47 @@
       @data-change="handleTableDataChange"
     >
       <el-table-column prop="id" label="ID" width="68" align="center" />
-      <el-table-column :label="t('views.menu.menuName')" min-width="170" show-overflow-tooltip>
+      <el-table-column label="菜单名称" min-width="170" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="inline-flex items-center gap-1.5">
             <span>{{ row.name }}</span>
             <el-tag v-if="row.is_builtin" type="info" size="small">
-              {{ t('views.menu.builtinTag') }}
+              内置
             </el-tag>
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.menu.menuType')" width="90" align="center">
+      <el-table-column label="菜单类型" width="90" align="center">
         <template #default="{ row }">
           <el-tag :type="row.menu_type === 'catalog' ? 'primary' : 'success'" size="small">
-            {{ row.menu_type === 'catalog' ? t('views.menu.catalog') : t('views.menu.menu') }}
+            {{ row.menu_type === 'catalog' ? '目录' : '菜单' }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.menu.icon')" width="72" align="center">
+      <el-table-column label="图标" width="72" align="center">
         <template #default="{ row }">
           <AppIcon v-if="row.icon" :icon="row.icon" size="lg" class="text-fg-secondary" />
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column prop="sort" :label="t('views.menu.sort')" width="70" align="center" />
-      <el-table-column prop="path" :label="t('views.menu.path')" min-width="130" show-overflow-tooltip />
-      <el-table-column prop="redirect" :label="t('views.menu.redirect')" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="component" :label="t('views.menu.component')" min-width="140" show-overflow-tooltip />
-      <el-table-column :label="t('views.menu.controls')" min-width="150" align="center">
+      <el-table-column prop="sort" label="排序" width="70" align="center" />
+      <el-table-column prop="path" label="访问路径" min-width="130" show-overflow-tooltip />
+      <el-table-column prop="redirect" label="跳转路径" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="component" label="组件路径" min-width="140" show-overflow-tooltip />
+      <el-table-column label="页面控件" min-width="150" align="center">
         <template #default="{ row }">
           <div v-if="row.menu_type === 'menu'" class="flex items-center justify-center gap-1.5">
             <el-tag size="small" type="primary" effect="light">
-              {{ t('views.menu.buttonCount', { count: row.button_count ?? 0 }) }}
+              {{ `${row.button_count ?? 0} 按钮` }}
             </el-tag>
             <el-tag size="small" type="warning" effect="light">
-              {{ t('views.menu.tabCount', { count: row.tab_count ?? 0 }) }}
+              {{ `${row.tab_count ?? 0} 页签` }}
             </el-tag>
           </div>
           <span v-else class="text-fg-muted">-</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.menu.status')" width="78" align="center">
+      <el-table-column label="启用" width="78" align="center">
         <template #default="{ row }">
           <el-switch
             :model-value="row.status"
@@ -70,7 +70,7 @@
           />
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.menu.keepalive')" width="78" align="center">
+      <el-table-column label="保活" width="78" align="center">
         <template #default="{ row }">
           <el-switch
             :model-value="row.keepalive"
@@ -80,7 +80,7 @@
           />
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.menu.hidden')" width="78" align="center">
+      <el-table-column label="隐藏" width="78" align="center">
         <template #default="{ row }">
           <el-switch
             :model-value="row.is_hidden"
@@ -90,12 +90,12 @@
           />
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.menu.createdAt')" min-width="155" align="center">
+      <el-table-column label="创建时间" min-width="155" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="240" align="center" fixed="right">
+      <el-table-column label="操作" width="240" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="row.menu_type !== 'menu' && hasPerm('system:menu:create')"
@@ -103,7 +103,7 @@
             link
             @click="handleOpenAddChild(row as MenuItem)"
           >
-            {{ t('views.menu.addChild') }}
+            子菜单
           </el-button>
           <el-button
             v-if="row.menu_type === 'menu'"
@@ -111,7 +111,7 @@
             link
             @click="openControlsDrawer(row as MenuItem)"
           >
-            {{ t('views.menu.manageControls') }}
+            控件管理
           </el-button>
           <el-button
             v-if="hasPerm('system:menu:update')"
@@ -119,16 +119,16 @@
             link
             @click="handleOpenEdit(row as MenuItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <el-popconfirm
             v-if="!row.is_builtin && !row.children?.length && hasPerm('system:menu:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDelete({ id: row.id })"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -149,50 +149,50 @@
         :rules="formRules"
         label-width="110px"
       >
-        <el-form-item :label="t('views.menu.menuType')" prop="menu_type">
+        <el-form-item label="菜单类型" prop="menu_type">
           <el-radio-group
             :model-value="modalForm.menu_type"
             @change="(val) => (modalForm.menu_type = val as MenuType)"
           >
-            <el-radio value="catalog">{{ t('views.menu.catalog') }}</el-radio>
-            <el-radio value="menu">{{ t('views.menu.menu') }}</el-radio>
+            <el-radio value="catalog">目录</el-radio>
+            <el-radio value="menu">菜单</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item :label="t('views.menu.parentMenu')" prop="parent_id">
+        <el-form-item label="上级菜单" prop="parent_id">
           <AppTreeSelect
             :model-value="modalForm.parent_id"
             :data="parentTreeOptions"
             @update:model-value="(val) => (modalForm.parent_id = val ?? 0)"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menu.menuName')" prop="name">
-          <el-input v-model="modalForm.name" clearable :placeholder="t('views.menu.menuNamePlaceholder')" />
+        <el-form-item label="菜单名称" prop="name">
+          <el-input v-model="modalForm.name" clearable placeholder="请输入菜单名称" />
         </el-form-item>
-        <el-form-item :label="t('views.menu.path')" prop="path">
-          <el-input v-model="modalForm.path" clearable :placeholder="t('views.menu.pathPlaceholder')" />
+        <el-form-item label="访问路径" prop="path">
+          <el-input v-model="modalForm.path" clearable placeholder="请输入路由路径，例如 /system/user" />
         </el-form-item>
-        <el-form-item v-if="modalForm.menu_type === 'menu'" :label="t('views.menu.component')" prop="component">
-          <el-input v-model="modalForm.component" clearable :placeholder="t('views.menu.componentPlaceholder')" />
+        <el-form-item v-if="modalForm.menu_type === 'menu'" label="组件路径" prop="component">
+          <el-input v-model="modalForm.component" clearable placeholder="请输入视图路径，例如 /system/user" />
         </el-form-item>
-        <el-form-item :label="t('views.menu.componentName')" prop="component_name">
+        <el-form-item label="组件名称" prop="component_name">
           <el-input
             v-model="modalForm.component_name"
             clearable
-            :placeholder="t('views.menu.componentNamePlaceholder')"
+            placeholder="如 SystemUser（用于 KeepAlive 缓存）"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menu.redirect')" prop="redirect">
+        <el-form-item label="跳转路径" prop="redirect">
           <el-input
             v-model="modalForm.redirect"
             clearable
             :disabled="modalForm.parent_id !== 0"
-            :placeholder="t('views.menu.redirectPlaceholder')"
+            placeholder="请输入重定向路径（可选）"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menu.icon')" prop="icon">
+        <el-form-item label="图标" prop="icon">
           <IconPicker v-model="modalForm.icon" />
         </el-form-item>
-        <el-form-item :label="t('views.menu.sort')" prop="sort">
+        <el-form-item label="排序" prop="sort">
           <el-input-number
             :model-value="modalForm.sort"
             :min="0"
@@ -200,7 +200,7 @@
           />
         </el-form-item>
         <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <el-form-item :label="t('views.menu.status')" prop="status">
+          <el-form-item label="启用" prop="status">
             <el-switch
               :model-value="modalForm.status"
               :active-value="0"
@@ -208,19 +208,19 @@
               @change="(val) => (modalForm.status = Number(val))"
             />
           </el-form-item>
-          <el-form-item :label="t('views.menu.keepalive')" prop="keepalive">
+          <el-form-item label="保活" prop="keepalive">
             <el-switch
               :model-value="modalForm.keepalive"
               @change="(val) => (modalForm.keepalive = Boolean(val))"
             />
           </el-form-item>
-          <el-form-item :label="t('views.menu.hidden')" prop="is_hidden">
+          <el-form-item label="隐藏" prop="is_hidden">
             <el-switch
               :model-value="modalForm.is_hidden"
               @change="(val) => (modalForm.is_hidden = Boolean(val))"
             />
           </el-form-item>
-          <el-form-item :label="t('views.menu.alwaysShow')" prop="always_show">
+          <el-form-item label="总是显示" prop="always_show">
             <el-switch
               :model-value="modalForm.always_show"
               @change="(val) => (modalForm.always_show = Boolean(val))"
@@ -241,7 +241,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { menuApi } from '@/api'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
@@ -279,7 +278,6 @@ interface MenuFormModel {
   always_show: boolean
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<MenuItem> | null>(null)
 const menuTree = ref<MenuItem[]>([])
@@ -299,7 +297,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<MenuFormModel, MenuFormModel, MenuFormModel, { id: number }>({
-  name: () => t('views.menu.entityName'),
+  name: () => '菜单',
   initForm: () => ({
     menu_type: 'catalog',
     parent_id: 0,
@@ -353,13 +351,13 @@ const {
 })
 
 const parentTreeOptions = computed(() => [
-  { id: 0, name: t('views.menu.rootDir'), children: menuTree.value },
+  { id: 0, name: '根目录', children: menuTree.value },
 ])
 
 const formRules = computed<FormRules>(() => ({
-  name: [{ required: true, message: t('views.menu.menuNameRequired'), trigger: 'blur' }],
-  path: [{ required: true, message: t('views.menu.pathRequired'), trigger: 'blur' }],
-  component: [{ required: true, message: t('views.menu.componentRequired'), trigger: 'blur' }],
+  name: [{ required: true, message: '请输入菜单名称', trigger: 'blur' }],
+  path: [{ required: true, message: '请输入访问路径', trigger: 'blur' }],
+  component: [{ required: true, message: '请输入组件路径', trigger: 'blur' }],
 }))
 
 function handleTableDataChange(rows: MenuItem[]): void {
@@ -414,7 +412,7 @@ async function handleToggleStatus(row: MenuItem): Promise<void> {
       status: nextStatus,
     })
     row.status = nextStatus
-    feedback.message.success(res.msg || t('common.updateSuccess'))
+    feedback.message.success(res.msg || '更新成功')
   } catch {
     row.status = prevStatus
   } finally {
@@ -434,7 +432,7 @@ async function handleToggleBoolSwitch(
       [field]: nextValue,
     })
     row[field] = nextValue
-    feedback.message.success(res.msg || t('common.updateSuccess'))
+    feedback.message.success(res.msg || '更新成功')
   } finally {
     switchingKey.value = null
   }

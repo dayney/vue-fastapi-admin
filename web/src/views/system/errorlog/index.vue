@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.errorlog.title')">
+  <PageContainer title="异常日志">
     <template #action>
       <el-button
         v-permission="'system:errorlog:export'"
@@ -9,7 +9,7 @@
         @click="handleExport"
       >
         <AppIcon icon="mdi:download-outline" size="sm" class="mr-1.5" />
-        {{ t('views.errorlog.exportBtn') }}
+        导出 CSV
       </el-button>
     </template>
 
@@ -24,12 +24,12 @@
           v-model="queryItems.process_status"
           clearable
           class="w-36!"
-          :placeholder="t('views.errorlog.processStatusPlaceholder')"
+          placeholder="处理状态"
         >
           <el-option
             v-for="opt in STATUS_OPTIONS"
             :key="opt.value"
-            :label="t(opt.labelKey)"
+            :label="opt.labelKey"
             :value="opt.value"
           />
         </el-select>
@@ -37,77 +37,77 @@
           v-model="queryItems.exception_name"
           clearable
           class="w-44!"
-          :placeholder="t('views.errorlog.exceptionNamePlaceholder')"
+          placeholder="异常类名"
         />
         <el-input
           v-model="queryItems.trace_id"
           clearable
           class="w-44!"
-          :placeholder="t('views.errorlog.traceIdPlaceholder')"
+          placeholder="TraceID"
         />
         <el-date-picker
           v-model="datetimeRange"
           type="datetimerange"
           value-format="YYYY-MM-DD HH:mm:ss"
-          :start-placeholder="t('views.errorlog.startTimePlaceholder')"
-          :end-placeholder="t('views.errorlog.endTimePlaceholder')"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
           class="w-88!"
         />
       </template>
 
-      <el-table-column prop="exception_name" :label="t('views.errorlog.exceptionName')" min-width="170" show-overflow-tooltip>
+      <el-table-column prop="exception_name" label="异常类名" min-width="170" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="font-medium text-danger">{{ row.exception_name }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="exception_message" :label="t('views.errorlog.exceptionMessage')" min-width="200" show-overflow-tooltip />
-      <el-table-column prop="request_method" :label="t('views.errorlog.requestMethod')" width="95" align="center">
+      <el-table-column prop="exception_message" label="异常信息" min-width="200" show-overflow-tooltip />
+      <el-table-column prop="request_method" label="请求方法" width="95" align="center">
         <template #default="{ row }">
           <el-tag type="info" size="small" effect="light">{{ row.request_method || '-' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="request_url" :label="t('views.errorlog.requestUrl')" min-width="180" show-overflow-tooltip />
-      <el-table-column prop="process_status" :label="t('views.errorlog.processStatus')" width="105" align="center">
+      <el-table-column prop="request_url" label="请求 URL" min-width="180" show-overflow-tooltip />
+      <el-table-column prop="process_status" label="处理状态" width="105" align="center">
         <template #default="{ row }">
           <el-tag :type="resolveStatusTagType(row.process_status)" size="small" effect="light">
             {{ resolveStatusLabel(row.process_status) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="trace_id" :label="t('views.errorlog.traceId')" min-width="140" show-overflow-tooltip>
+      <el-table-column prop="trace_id" label="TraceID" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.trace_id || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="created_at" :label="t('views.errorlog.createdAt')" min-width="165" align="center">
+      <el-table-column prop="created_at" label="发生时间" min-width="165" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="230" align="center" fixed="right">
+      <el-table-column label="操作" width="230" align="center" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link @click="openDetail(row as ErrorLogItem)">
-            {{ t('views.errorlog.detailBtn') }}
+            堆栈详情
           </el-button>
           <el-popconfirm
             v-if="hasPerm('system:errorlog:process') && row.process_status !== 1"
-            :title="t('views.errorlog.markProcessedConfirm')"
+            title="确认将该异常日志标记为「已处理」吗？"
             @confirm="handleProcess(row.id, 1)"
           >
             <template #reference>
               <el-button type="success" link :loading="processingId === row.id">
-                {{ t('views.errorlog.markProcessedBtn') }}
+                标记已处理
               </el-button>
             </template>
           </el-popconfirm>
           <el-popconfirm
             v-if="hasPerm('system:errorlog:process') && row.process_status !== 2"
-            :title="t('views.errorlog.markIgnoredConfirm')"
+            title="确认将异常日志标记为「已忽略」吗？"
             @confirm="handleProcess(row.id, 2)"
           >
             <template #reference>
               <el-button type="warning" link :loading="processingId === row.id">
-                {{ t('views.errorlog.markIgnoredBtn') }}
+                忽略
               </el-button>
             </template>
           </el-popconfirm>
@@ -117,57 +117,57 @@
 
     <el-drawer
       v-model="drawerVisible"
-      :title="t('views.errorlog.drawerTitle')"
+      title="异常日志详情"
       size="720px"
       destroy-on-close
     >
       <div v-if="detailLoading && !activeDetail" class="py-10 text-center text-fg-muted">
-        {{ t('common.loading') }}
+        加载中...
       </div>
       <div v-else-if="activeDetail" class="space-y-5">
         <section>
-          <h3 class="mb-3 text-subtitle font-semibold text-fg">{{ t('views.errorlog.basicSection') }}</h3>
+          <h3 class="mb-3 text-subtitle font-semibold text-fg">异常元数据</h3>
           <el-descriptions :column="2" border size="small">
-            <el-descriptions-item :label="t('views.errorlog.exceptionName')">
+            <el-descriptions-item label="异常类名">
               <span class="font-semibold text-danger">{{ activeDetail.exception_name }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.processStatus')">
+            <el-descriptions-item label="处理状态">
               <el-tag :type="resolveStatusTagType(activeDetail.process_status)" size="small">
                 {{ resolveStatusLabel(activeDetail.process_status) }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.requestMethod')">
+            <el-descriptions-item label="请求方法">
               {{ activeDetail.request_method || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.userIp')">
+            <el-descriptions-item label="请求 IP">
               {{ activeDetail.user_ip || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.createdAt')">
+            <el-descriptions-item label="发生时间">
               {{ formatDateTime(activeDetail.created_at) }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.processTime')">
+            <el-descriptions-item label="处理时间">
               {{ formatDateTime(activeDetail.process_time) }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.processUserId')">
+            <el-descriptions-item label="处理人 ID">
               {{ activeDetail.process_user_id ?? '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.traceId')">
+            <el-descriptions-item label="TraceID">
               <span class="break-all">{{ activeDetail.trace_id || '-' }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.requestUrl')" :span="2">
+            <el-descriptions-item label="请求 URL" :span="2">
               <span class="break-all">{{ activeDetail.request_url || '-' }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.userAgent')" :span="2">
+            <el-descriptions-item label="User-Agent" :span="2">
               <span class="break-all text-caption text-fg-secondary">{{ activeDetail.user_agent || '-' }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.errorlog.exceptionMessage')" :span="2">
+            <el-descriptions-item label="异常信息" :span="2">
               <span class="break-all text-danger">{{ activeDetail.exception_message || '-' }}</span>
             </el-descriptions-item>
           </el-descriptions>
         </section>
 
         <section v-if="activeDetail.request_params">
-          <h3 class="mb-3 text-subtitle font-semibold text-fg">{{ t('views.errorlog.requestParamsSection') }}</h3>
+          <h3 class="mb-3 text-subtitle font-semibold text-fg">请求参数</h3>
           <pre class="app-scroll max-h-56 rounded-lg border border-default bg-subtle p-3 text-caption text-fg">{{
             safeFormatJson(activeDetail.request_params)
           }}</pre>
@@ -175,18 +175,18 @@
 
         <section>
           <div class="mb-3 flex items-center justify-between">
-            <h3 class="text-subtitle font-semibold text-fg">{{ t('views.errorlog.stackTraceSection') }}</h3>
+            <h3 class="text-subtitle font-semibold text-fg">完整异常堆栈</h3>
             <el-button
               v-if="activeDetail.exception_stack_trace"
               size="small"
               @click="copyStackTrace(activeDetail.exception_stack_trace)"
             >
               <AppIcon icon="mdi:content-copy" size="xs" class="mr-1" />
-              {{ t('views.errorlog.copyStackBtn') }}
+              复制堆栈
             </el-button>
           </div>
           <pre class="app-scroll max-h-96 whitespace-pre-wrap break-all rounded-lg border border-default bg-subtle p-3 font-mono text-caption text-fg">{{
-            activeDetail.exception_stack_trace || t('common.noData')
+            activeDetail.exception_stack_trace || '暂无数据'
           }}</pre>
         </section>
 
@@ -201,7 +201,7 @@
             :loading="processingId === activeDetail.id"
             @click="handleProcess(activeDetail.id, 2)"
           >
-            {{ t('views.errorlog.markIgnoredBtn') }}
+            忽略
           </el-button>
           <el-button
             v-if="activeDetail.process_status !== 1"
@@ -209,7 +209,7 @@
             :loading="processingId === activeDetail.id"
             @click="handleProcess(activeDetail.id, 1)"
           >
-            {{ t('views.errorlog.markProcessedBtn') }}
+            标记已处理
           </el-button>
         </div>
       </div>
@@ -219,7 +219,6 @@
 
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import {
   errorLogApi,
   type ErrorLogItem,
@@ -237,9 +236,9 @@ import { formatDateTime, safeFormatJson } from '@/utils/format'
 defineOptions({ name: 'SystemErrorLog' })
 
 const STATUS_OPTIONS: ReadonlyArray<{ value: ErrorProcessStatusValue; labelKey: string }> = [
-  { value: 0, labelKey: 'views.errorlog.statusUnprocessed' },
-  { value: 1, labelKey: 'views.errorlog.statusProcessed' },
-  { value: 2, labelKey: 'views.errorlog.statusIgnored' },
+  { value: 0, labelKey: '未处理' },
+  { value: 1, labelKey: '已处理' },
+  { value: 2, labelKey: '已忽略' },
 ]
 
 const STATUS_TAG_MAP: Record<ErrorProcessStatusValue, 'warning' | 'success' | 'info'> = {
@@ -248,7 +247,6 @@ const STATUS_TAG_MAP: Record<ErrorProcessStatusValue, 'warning' | 'success' | 'i
   2: 'info',
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<ErrorLogItem> | null>(null)
 const queryItems = ref<ErrorLogQuery>({})
@@ -266,7 +264,7 @@ function resolveStatusTagType(status: ErrorProcessStatusValue): 'warning' | 'suc
 
 function resolveStatusLabel(status: ErrorProcessStatusValue): string {
   const matched = STATUS_OPTIONS.find((opt) => opt.value === status)
-  return matched ? t(matched.labelKey) : String(status)
+  return matched ? matched.labelKey : String(status)
 }
 
 watch(datetimeRange, (value) => {
@@ -301,7 +299,7 @@ async function handleProcess(id: number, processStatus: 1 | 2): Promise<void> {
   processingId.value = id
   try {
     const res = await errorLogApi.process({ id, process_status: processStatus })
-    feedback.message.success(res.msg || t('views.errorlog.processSuccess'))
+    feedback.message.success(res.msg || '异常日志处理状态已更新')
     if (activeDetail.value?.id === id) {
       activeDetail.value = res.data
     }
@@ -313,7 +311,7 @@ async function handleProcess(id: number, processStatus: 1 | 2): Promise<void> {
 
 async function copyStackTrace(stack: string): Promise<void> {
   await navigator.clipboard.writeText(stack)
-  feedback.message.success(t('common.copySuccess'))
+  feedback.message.success('复制成功')
 }
 
 async function handleExport(): Promise<void> {
@@ -326,9 +324,9 @@ async function handleExport(): Promise<void> {
       start_time: queryItems.value.start_time,
       end_time: queryItems.value.end_time,
     })
-    feedback.message.success(t('views.errorlog.exportSuccess'))
+    feedback.message.success('异常日志导出成功')
   } catch (err) {
-    const message = err instanceof Error ? err.message : t('http.serverError')
+    const message = err instanceof Error ? err.message : '服务器异常，请稍后重试'
     feedback.message.error(message)
   } finally {
     exporting.value = false

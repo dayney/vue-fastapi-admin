@@ -1,7 +1,7 @@
 <template>
   <el-drawer
     v-model="visible"
-    :title="t('views.menuControls.drawerTitle', { name: pageMenu?.name ?? '' })"
+    :title="`页面控件管理 — ${pageMenu?.name ?? ''}`"
     size="800px"
     destroy-on-close
   >
@@ -13,7 +13,7 @@
       >
         <div class="mb-3 flex items-center justify-between">
           <div class="flex items-center gap-2">
-            <h3 class="text-subtitle font-semibold text-fg">{{ t(section.titleKey) }}</h3>
+            <h3 class="text-subtitle font-semibold text-fg">{{ section.titleKey }}</h3>
             <el-tag size="small" type="info">
               {{ getSectionItems(section.type).length }}
             </el-tag>
@@ -25,34 +25,34 @@
             @click="openAddControl(section.type)"
           >
             <AppIcon icon="material-symbols:add" size="xs" class="mr-1" />
-            {{ t(section.addBtnKey) }}
+            {{ section.addBtnKey }}
           </el-button>
         </div>
 
         <el-empty
           v-if="getSectionItems(section.type).length === 0"
-          :description="t(section.emptyKey)"
+          :description="section.emptyKey"
           :image-size="56"
         />
 
         <el-table v-else :data="getSectionItems(section.type)" border size="small" class="w-full">
-          <el-table-column :label="t('views.menuControls.controlName')" min-width="130">
+          <el-table-column label="控件名称" min-width="130">
             <template #default="{ row }">
               <div class="inline-flex items-center gap-1.5">
                 <span>{{ row.name }}</span>
                 <el-tag v-if="row.is_builtin" type="info" size="small">
-                  {{ t('views.menuControls.builtinTag') }}
+                  内置
                 </el-tag>
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="perms" :label="t('views.menuControls.perms')" min-width="175" show-overflow-tooltip>
+          <el-table-column prop="perms" label="权限标识" min-width="175" show-overflow-tooltip>
             <template #default="{ row }">
               <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.perms }}</code>
             </template>
           </el-table-column>
-          <el-table-column prop="sort" :label="t('views.menuControls.sort')" width="65" align="center" />
-          <el-table-column :label="t('views.menuControls.status')" width="80" align="center">
+          <el-table-column prop="sort" label="排序" width="65" align="center" />
+          <el-table-column label="启用状态" width="80" align="center">
             <template #default="{ row }">
               <el-switch
                 :model-value="row.status"
@@ -64,7 +64,7 @@
               />
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.actions')" width="195" align="center">
+          <el-table-column label="操作" width="195" align="center">
             <template #default="{ row }">
               <el-button
                 v-if="hasPerm('system:menu:update')"
@@ -72,7 +72,7 @@
                 link
                 @click="openBindApiDialog(row as MenuItem)"
               >
-                {{ t('views.menuControls.bindApis') }}
+                绑定 API
               </el-button>
               <el-button
                 v-if="hasPerm('system:menu:update')"
@@ -80,16 +80,16 @@
                 link
                 @click="openEditControl(row as MenuItem)"
               >
-                {{ t('common.edit') }}
+                编辑
               </el-button>
               <el-popconfirm
                 v-if="!row.is_builtin && hasPerm('system:menu:delete')"
-                :title="t('common.deleteConfirm')"
+                title="确定删除该记录吗？"
                 @confirm="handleDeleteControl(row.id)"
               >
                 <template #reference>
                   <el-button type="danger" link>
-                    {{ t('common.delete') }}
+                    删除
                   </el-button>
                 </template>
               </el-popconfirm>
@@ -101,7 +101,7 @@
 
     <CrudDialog
       v-model:visible="formVisible"
-      :title="isEditing ? t('views.menuControls.editControl') : t(currentAddTitleKey)"
+      :title="isEditing ? '编辑控件' : currentAddTitleKey"
       :loading="saving"
       width="480px"
       @save="handleSaveControl"
@@ -112,28 +112,28 @@
         :rules="formRules"
         label-width="100px"
       >
-        <el-form-item :label="t('views.menuControls.controlName')" prop="name">
+        <el-form-item label="控件名称" prop="name">
           <el-input
             v-model="controlForm.name"
             clearable
-            :placeholder="t('views.menuControls.controlNamePlaceholder')"
+            placeholder="请输入控件名称，例如 新增用户"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menuControls.perms')" prop="perms">
+        <el-form-item label="权限标识" prop="perms">
           <el-input
             v-model="controlForm.perms"
             clearable
-            :placeholder="t('views.menuControls.permsPlaceholder')"
+            placeholder="例如 system:user:create"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menuControls.sort')" prop="sort">
+        <el-form-item label="排序" prop="sort">
           <el-input-number
             :model-value="controlForm.sort"
             :min="0"
             @change="(val: number | undefined) => (controlForm.sort = val ?? 0)"
           />
         </el-form-item>
-        <el-form-item :label="t('views.menuControls.status')" prop="status">
+        <el-form-item label="启用状态" prop="status">
           <el-switch
             :model-value="controlForm.status"
             :active-value="0"
@@ -147,7 +147,7 @@
     <!-- 控件绑定后端 API 弹窗 -->
     <CrudDialog
       v-model:visible="bindApiDialogVisible"
-      :title="t('views.menuControls.bindApisDialogTitle', { name: bindingControl?.name ?? '' })"
+      :title="`绑定关联 API — ${bindingControl?.name ?? ''}`"
       :loading="bindApiSaving"
       width="760px"
       @save="handleSaveBindApis"
@@ -157,7 +157,7 @@
           type="info"
           :closable="false"
           show-icon
-          :title="t('views.menuControls.bindApisTip')"
+          title="授权该按钮将自动获得关联 API 权限"
         />
 
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -165,7 +165,7 @@
             v-model="apiSearchKeyword"
             clearable
             class="max-w-sm"
-            :placeholder="t('views.menuControls.searchApiPlaceholder')"
+            placeholder="搜索接口路径、简介或分组标签..."
           >
             <template #prefix>
               <AppIcon icon="mdi:magnify" size="sm" class="text-fg-muted" />
@@ -174,7 +174,7 @@
 
           <div class="flex items-center gap-2">
             <el-tag type="primary" size="small">
-              {{ t('views.menuControls.selectedApiCount', { count: selectedApiIds.length }) }}
+              {{ `已选 ${selectedApiIds.length} 个 API` }}
             </el-tag>
             <el-button
               v-if="selectedApiIds.length > 0"
@@ -182,7 +182,7 @@
               link
               @click="clearSelectedApis"
             >
-              {{ t('views.menuControls.clearSelectedApis') }}
+              清空选择
             </el-button>
           </div>
         </div>
@@ -190,7 +190,7 @@
         <div class="max-h-96 overflow-y-auto rounded-xl border border-default bg-canvas p-3">
           <el-empty
             v-if="!bindApiLoading && apiTreeOptions.length === 0"
-            :description="t('views.menuControls.emptyApis')"
+            description="暂无匹配的后端 API"
             :image-size="48"
           />
           <el-tree
@@ -232,7 +232,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { ElLoading, type ElTree, type FormInstance, type FormRules } from 'element-plus'
 import type { TreeNodeData } from 'element-plus/es/components/tree/src/tree.type'
-import { useI18n } from 'vue-i18n'
 import { apiManageApi } from '@/api'
 import { menuApi } from '@/api/menu'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
@@ -273,15 +272,15 @@ const CONTROL_SECTIONS: ReadonlyArray<{
 }> = [
   {
     type: 'button',
-    titleKey: 'views.menuControls.buttonSection',
-    addBtnKey: 'views.menuControls.addButton',
-    emptyKey: 'views.menuControls.emptyButtons',
+    titleKey: '操作按钮 (Button)',
+    addBtnKey: '新增按钮',
+    emptyKey: '暂无操作按钮控件',
   },
   {
     type: 'tab',
-    titleKey: 'views.menuControls.tabSection',
-    addBtnKey: 'views.menuControls.addTab',
-    emptyKey: 'views.menuControls.emptyTabs',
+    titleKey: 'Tab 页签 (Tab)',
+    addBtnKey: '新增页签',
+    emptyKey: '暂无 Tab 页签控件',
   },
 ]
 
@@ -294,7 +293,6 @@ const emit = defineEmits<{
   updated: []
 }>()
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 
 const loading = ref(false)
@@ -358,18 +356,18 @@ const apiTreeOptions = computed<ControlApiTreeNode[]>(() => {
 })
 
 const currentAddTitleKey = computed(() =>
-  controlForm.menu_type === 'tab' ? 'views.menuControls.addTab' : 'views.menuControls.addButton',
+  controlForm.menu_type === 'tab' ? '新增页签' : '新增按钮',
 )
 
 const formRules = computed<FormRules>(() => ({
-  name: [{ required: true, message: t('views.menuControls.controlNameRequired'), trigger: 'blur' }],
+  name: [{ required: true, message: '请输入控件名称', trigger: 'blur' }],
   perms: [
-    { required: true, message: t('views.menuControls.permsRequired'), trigger: 'blur' },
+    { required: true, message: '请输入权限标识', trigger: 'blur' },
     {
       trigger: 'blur',
       validator: (_rule, value: string, callback) => {
         if (!PERMS_RE.test(value.trim())) {
-          callback(new Error(t('views.menuControls.permsInvalid')))
+          callback(new Error('格式必须为小写字母开头的多段冒号标识，如 system:user:create'))
           return
         }
         callback()
@@ -467,7 +465,7 @@ async function handleSaveBindApis(): Promise<void> {
       menu_id: control.id,
       api_ids: selectedApiIds.value,
     })
-    feedback.message.success(res.msg || t('views.menuControls.bindApisSuccess'))
+    feedback.message.success(res.msg || '控件关联 API 保存成功')
     bindApiDialogVisible.value = false
   } finally {
     bindApiSaving.value = false
@@ -521,7 +519,7 @@ async function handleSaveControl(): Promise<void> {
         sort: controlForm.sort,
         status: controlForm.status,
       })
-      feedback.message.success(res.msg || t('common.updateSuccess'))
+      feedback.message.success(res.msg || '更新成功')
     } else {
       const res = await menuApi.create({
         menu_type: controlForm.menu_type,
@@ -531,7 +529,7 @@ async function handleSaveControl(): Promise<void> {
         sort: controlForm.sort,
         status: controlForm.status,
       })
-      feedback.message.success(res.msg || t('common.createSuccess'))
+      feedback.message.success(res.msg || '新增成功')
     }
     formVisible.value = false
     await fetchControls()
@@ -551,7 +549,7 @@ async function handleToggleStatus(row: MenuItem): Promise<void> {
       status: nextStatus,
     })
     row.status = nextStatus
-    feedback.message.success(res.msg || t('views.menuControls.toggleSuccess'))
+    feedback.message.success(res.msg || '控件状态更新成功')
     emit('updated')
   } catch {
     row.status = prevStatus
@@ -562,7 +560,7 @@ async function handleToggleStatus(row: MenuItem): Promise<void> {
 
 async function handleDeleteControl(id: number): Promise<void> {
   const res = await menuApi.delete({ id })
-  feedback.message.success(res.msg || t('common.deleteSuccess'))
+  feedback.message.success(res.msg || '删除成功')
   await fetchControls()
   emit('updated')
 }

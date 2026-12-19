@@ -758,27 +758,27 @@ class TestOrgRbacEnhancements(unittest.TestCase):
 
         pref_save = self.client.post(
             "/api/v1/user/preferences",
-            json={"theme": "dark", "locale": "zh-CN", "layout": "side"},
+            json={"theme": "dark", "page_size": 20, "layout": "side"},
             headers={"token": scoped_token},
         )
         self.assertEqual(pref_save.status_code, 200, pref_save.text)
 
         pref_merge = self.client.post(
             "/api/v1/user/preferences",
-            json={"locale": "en-US"},
+            json={"page_size": 50},
             headers={"token": scoped_token},
         )
         self.assertEqual(pref_merge.status_code, 200, pref_merge.text)
         self.assertEqual(
             pref_merge.json()["data"],
-            {"theme": "dark", "locale": "en-US", "layout": "side"},
+            {"theme": "dark", "page_size": 50, "layout": "side"},
         )
 
         pref_get1 = self.client.get("/api/v1/user/preferences", headers={"token": scoped_token})
         self.assertEqual(pref_get1.status_code, 200)
         self.assertEqual(
             pref_get1.json()["data"],
-            {"theme": "dark", "locale": "en-US", "layout": "side"},
+            {"theme": "dark", "page_size": 50, "layout": "side"},
         )
 
     def test_06_user_list_sensitive_field_masking_and_permission(self):

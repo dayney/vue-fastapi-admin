@@ -1,8 +1,8 @@
 <template>
-  <PageContainer :title="t('views.monitor.title')">
+  <PageContainer title="服务监控">
     <template #subtitle>
       <span v-if="lastUpdated" class="text-caption text-fg-muted">
-        {{ t('views.monitor.lastUpdated', { time: lastUpdated }) }}
+        {{ `最近采集：${lastUpdated}` }}
       </span>
     </template>
 
@@ -14,7 +14,7 @@
         @click="fetchMonitor"
       >
         <AppIcon icon="material-symbols:refresh" size="sm" class="mr-1.5" />
-        {{ t('views.monitor.refreshBtn') }}
+        刷新数据
       </el-button>
     </template>
 
@@ -26,7 +26,7 @@
             <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-primary">
               <AppIcon icon="mdi:harddisk" size="md" />
             </span>
-            <h2 class="text-subtitle font-semibold text-fg">{{ t('views.monitor.diskCardTitle') }}</h2>
+            <h2 class="text-subtitle font-semibold text-fg">磁盘空间使用率（重点监控）</h2>
           </div>
         </div>
 
@@ -56,10 +56,7 @@
               <span>{{ disk.usage_percent.toFixed(1) }}%</span>
               <span>
                 {{
-                  t('views.monitor.diskFree', {
-                    free: formatBytes(disk.free_bytes),
-                    total: formatBytes(disk.total_bytes),
-                  })
+                  `剩余 ${formatBytes(disk.free_bytes)} / 共 ${formatBytes(disk.total_bytes)}`
                 }}
               </span>
             </div>
@@ -75,22 +72,22 @@
             <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-soft text-primary">
               <AppIcon icon="mdi:cpu-64-bit" size="md" />
             </span>
-            <h2 class="text-subtitle font-semibold text-fg">{{ t('views.monitor.cpuCardTitle') }}</h2>
+            <h2 class="text-subtitle font-semibold text-fg">CPU 与负载</h2>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div class="rounded-lg bg-subtle p-3">
-              <div class="text-caption text-fg-muted">{{ t('views.monitor.cpuCores') }}</div>
+              <div class="text-caption text-fg-muted">逻辑核心数</div>
               <div class="mt-1 text-title font-bold text-fg">{{ info.cpu.cores }}</div>
             </div>
             <div class="rounded-lg bg-subtle p-3">
-              <div class="text-caption text-fg-muted">{{ t('views.monitor.cpuArch') }}</div>
+              <div class="text-caption text-fg-muted">系统架构</div>
               <div class="mt-1 text-title font-bold text-fg">{{ info.cpu.arch }}</div>
             </div>
           </div>
 
           <div class="mt-3 rounded-lg bg-subtle p-3">
-            <div class="text-caption text-fg-muted">{{ t('views.monitor.cpuLoadAvg') }}</div>
+            <div class="text-caption text-fg-muted">1/5/15 分钟负载</div>
             <div v-if="info.cpu.load_avg" class="mt-2 flex flex-wrap gap-2">
               <el-tag
                 v-for="(val, idx) in info.cpu.load_avg"
@@ -103,7 +100,7 @@
               </el-tag>
             </div>
             <p v-else class="mt-1 text-caption text-fg-secondary">
-              {{ t('views.monitor.cpuLoadUnsupported') }}
+              当前平台暂不支持负载统计
             </p>
           </div>
         </section>
@@ -114,7 +111,7 @@
             <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-success-soft text-success">
               <AppIcon icon="mdi:memory" size="md" />
             </span>
-            <h2 class="text-subtitle font-semibold text-fg">{{ t('views.monitor.memoryCardTitle') }}</h2>
+            <h2 class="text-subtitle font-semibold text-fg">内存使用率</h2>
           </div>
 
           <div class="mb-4">
@@ -143,32 +140,32 @@
             <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-info-soft text-info">
               <AppIcon icon="mdi:database-outline" size="md" />
             </span>
-            <h2 class="text-subtitle font-semibold text-fg">{{ t('views.monitor.databaseCardTitle') }}</h2>
+            <h2 class="text-subtitle font-semibold text-fg">PostgreSQL 数据库与连接池</h2>
           </div>
 
           <el-descriptions :column="2" border size="small">
-            <el-descriptions-item :label="t('views.monitor.dbName')">
+            <el-descriptions-item label="当前数据库">
               {{ info.database.name }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.dbSize')">
+            <el-descriptions-item label="数据库大小">
               {{ formatBytes(info.database.size_bytes) }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.dbPoolType')">
+            <el-descriptions-item label="连接池类型">
               {{ info.database.pool.pool_type }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.dbPoolSize')">
+            <el-descriptions-item label="连接池容量">
               {{ info.database.pool.size ?? '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.dbPoolCheckedIn')">
+            <el-descriptions-item label="空闲连接">
               {{ info.database.pool.checkedin ?? '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.dbPoolCheckedOut')">
+            <el-descriptions-item label="已借出连接">
               {{ info.database.pool.checkedout ?? '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.dbPoolOverflow')" :span="2">
+            <el-descriptions-item label="溢出连接" :span="2">
               {{ info.database.pool.overflow ?? '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.dbVersion')" :span="2">
+            <el-descriptions-item label="数据库版本" :span="2">
               <span class="break-all text-caption text-fg-secondary">{{ info.database.version }}</span>
             </el-descriptions-item>
           </el-descriptions>
@@ -180,29 +177,29 @@
             <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-warning-soft text-warning">
               <AppIcon icon="mdi:server-outline" size="md" />
             </span>
-            <h2 class="text-subtitle font-semibold text-fg">{{ t('views.monitor.appCardTitle') }}</h2>
+            <h2 class="text-subtitle font-semibold text-fg">应用运行状态</h2>
           </div>
 
           <el-descriptions :column="2" border size="small">
-            <el-descriptions-item :label="t('views.monitor.appName')">
+            <el-descriptions-item label="应用名称">
               {{ info.app.name }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.appVersion')">
+            <el-descriptions-item label="应用版本">
               <el-tag type="primary" size="small" effect="light">v{{ info.app.version }}</el-tag>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.appStartedAt')">
+            <el-descriptions-item label="启动时间">
               {{ formatDateTime(info.app.started_at) }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.appUptime')">
+            <el-descriptions-item label="运行时长">
               {{ formatUptime(info.app.uptime_seconds) }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.runtimePython')">
+            <el-descriptions-item label="Python 版本">
               {{ info.runtime.python_version }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.runtimePid')">
+            <el-descriptions-item label="进程 PID">
               {{ info.runtime.pid }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.monitor.runtimeSystem')" :span="2">
+            <el-descriptions-item label="操作系统" :span="2">
               <span class="break-all text-caption text-fg-secondary">{{ info.runtime.platform }}</span>
             </el-descriptions-item>
           </el-descriptions>
@@ -211,7 +208,7 @@
     </div>
 
     <div v-else class="rounded-xl border border-default bg-surface p-10 text-center shadow-card">
-      <el-empty :description="loading ? t('common.loading') : t('common.noData')" />
+      <el-empty :description="loading ? '加载中...' : '暂无数据'" />
     </div>
   </PageContainer>
 </template>
@@ -219,7 +216,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import dayjs from 'dayjs'
-import { useI18n } from 'vue-i18n'
 import { monitorApi, type ServerMonitorInfo } from '@/api/monitor'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import PageContainer from '@/components/page/PageContainer.vue'
@@ -227,7 +223,6 @@ import { formatDateTime } from '@/utils/format'
 
 defineOptions({ name: 'SystemMonitor' })
 
-const { t } = useI18n()
 const loading = ref(false)
 const info = ref<ServerMonitorInfo | null>(null)
 const lastUpdated = ref('')
@@ -235,9 +230,9 @@ const lastUpdated = ref('')
 const memoryRows = computed(() => {
   if (!info.value) return []
   return [
-    { label: t('views.monitor.memoryUsed'), value: formatBytes(info.value.memory.used_bytes) },
-    { label: t('views.monitor.memoryAvailable'), value: formatBytes(info.value.memory.available_bytes) },
-    { label: t('views.monitor.memoryTotal'), value: formatBytes(info.value.memory.total_bytes) },
+    { label: '已用内存', value: formatBytes(info.value.memory.used_bytes) },
+    { label: '可用内存', value: formatBytes(info.value.memory.available_bytes) },
+    { label: '总内存', value: formatBytes(info.value.memory.total_bytes) },
   ]
 })
 
@@ -255,12 +250,12 @@ function formatUptime(totalSeconds: number): string {
   const minutes = Math.floor((totalSeconds % 3600) / 60)
   const seconds = totalSeconds % 60
   if (days > 0) {
-    return t('views.monitor.uptimeDays', { days, hours, minutes })
+    return `${days} 天 ${hours} 小时 ${minutes} 分钟`
   }
   if (hours > 0) {
-    return t('views.monitor.uptimeHours', { hours, minutes, seconds })
+    return `${hours} 小时 ${minutes} 分钟 ${seconds} 秒`
   }
-  return t('views.monitor.uptimeSeconds', { seconds })
+  return `${seconds} 秒`
 }
 
 function resolveProgressStatus(percent: number): '' | 'success' | 'warning' | 'exception' {
@@ -276,9 +271,9 @@ function resolveDiskTagType(percent: number): 'success' | 'warning' | 'danger' {
 }
 
 function resolveDiskStatusLabel(percent: number): string {
-  if (percent >= 90) return t('views.monitor.diskUsageHigh')
-  if (percent >= 75) return t('views.monitor.diskUsageWarn')
-  return t('views.monitor.diskUsageNormal')
+  if (percent >= 90) return '高占用告警'
+  if (percent >= 75) return '空间预警'
+  return '空间充足'
 }
 
 async function fetchMonitor(): Promise<void> {

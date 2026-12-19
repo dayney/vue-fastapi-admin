@@ -23,7 +23,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
-import { resolveRouteTitle } from '@/i18n'
+import { resolveRouteTitle } from '@/utils/routeTitle'
 import type { AppRouteRecord } from '@/types/router'
 import { isExternalUrl } from '@/utils/format'
 

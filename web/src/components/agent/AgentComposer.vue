@@ -12,7 +12,7 @@
       class="pointer-events-none absolute inset-2 z-20 flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary bg-primary-soft/90 text-body font-medium text-primary"
     >
       <AppIcon icon="mdi:cloud-upload-outline" size="lg" />
-      <span>{{ t('agent.dropOverlayTip') }}</span>
+      <span>松开以上传 .csv / .xlsx 表格文件</span>
     </div>
 
     <!-- 顶部轻量标签：当前页面上下文与待上传附件 -->
@@ -35,7 +35,7 @@
         <button
           type="button"
           class="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full hover:bg-surface"
-          :title="t('agent.removeAttachment')"
+          title="移除附件"
           @click="emit('removeAttachment', file.file_id)"
         >
           <AppIcon icon="mdi:close" size="xs" />
@@ -53,7 +53,7 @@
         type="textarea"
         :autosize="{ minRows: 1, maxRows: 5 }"
         resize="none"
-        :placeholder="t('agent.inputPlaceholder')"
+        placeholder="输入指令，或直接粘贴花名册文本（Enter 发送，Shift+Enter 换行）"
         class="agent-composer-input"
         @keydown="handleKeydown"
       />
@@ -64,13 +64,13 @@
         class="mt-1 flex items-center gap-1 px-2 text-caption text-primary"
       >
         <AppIcon icon="mdi:information-outline" size="xs" />
-        <span>{{ t('agent.pasteImportHint') }}</span>
+        <span>已识别支持直接粘贴 CSV / 花名册文本，AI 将自动归一化表头并预览校验</span>
       </div>
 
       <!-- 底部操作栏：左上传+执行模式，右模型+发送/中止 -->
       <div class="mt-2 flex flex-wrap items-center justify-between gap-2 px-1">
         <div class="flex items-center gap-1.5">
-          <el-tooltip :content="t('agent.attachTip')" placement="top">
+          <el-tooltip content="上传 .csv / .xlsx 文件" placement="top">
             <el-upload
               :auto-upload="false"
               :show-file-list="false"
@@ -99,7 +99,7 @@
               class="inline-flex h-7 items-center gap-1 rounded-full border border-default bg-canvas px-2.5 text-caption text-fg-secondary transition-colors hover:border-primary hover:text-fg"
             >
               <AppIcon :icon="currentModeOption.icon" size="xs" :class="currentModeOption.colorClass" />
-              <span>{{ t(currentModeOption.labelKey) }}</span>
+              <span>{{ currentModeOption.labelKey }}</span>
               <AppIcon icon="mdi:chevron-down" size="xs" />
             </button>
             <template #dropdown>
@@ -113,7 +113,7 @@
                     <AppIcon :icon="mode.icon" size="sm" :class="['mt-0.5 shrink-0', mode.colorClass]" />
                     <div class="min-w-0">
                       <div class="flex items-center gap-1.5 text-body font-medium text-fg">
-                        <span>{{ t(mode.labelKey) }}</span>
+                        <span>{{ mode.labelKey }}</span>
                         <AppIcon
                           v-if="executionMode === mode.value"
                           icon="mdi:check"
@@ -121,7 +121,7 @@
                           class="text-primary"
                         />
                       </div>
-                      <div class="text-caption text-fg-muted">{{ t(mode.descKey) }}</div>
+                      <div class="text-caption text-fg-muted">{{ mode.descKey }}</div>
                     </div>
                   </div>
                 </el-dropdown-item>
@@ -136,7 +136,7 @@
             :model-value="selectedModelId ?? undefined"
             size="small"
             class="w-36!"
-            :placeholder="t('agent.selectModel')"
+            placeholder="选择模型"
             :disabled="models.length === 0"
             @update:model-value="handleModelChange"
           >
@@ -149,7 +149,7 @@
               <div class="flex items-center justify-between gap-2">
                 <span class="truncate">{{ model.name }}</span>
                 <el-tag v-if="model.is_local" type="success" size="small" effect="light">
-                  {{ t('agent.localBadge') }}
+                  本地
                 </el-tag>
               </div>
             </el-option>
@@ -158,14 +158,14 @@
           <!-- 发送 / 中止按钮 -->
           <el-tooltip
             v-if="isStreaming"
-            :content="t('agent.stop')"
+            content="中止生成"
             placement="top"
           >
             <el-button
               type="danger"
               circle
               size="small"
-              :aria-label="t('agent.stop')"
+              aria-label="中止生成"
               @click="emit('stop')"
             >
               <AppIcon icon="mdi:stop" size="xs" />
@@ -173,14 +173,14 @@
           </el-tooltip>
           <el-tooltip
             v-else
-            :content="t('agent.send')"
+            content="发送"
             placement="top"
           >
             <el-button
               type="primary"
               circle
               size="small"
-              :aria-label="t('agent.send')"
+              aria-label="发送"
               :disabled="!canSend"
               @click="handleSend"
             >
@@ -196,7 +196,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { UploadFile } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import type {
   AgentAttachment,
@@ -216,22 +215,22 @@ interface ExecutionModeOption {
 const EXECUTION_MODE_OPTIONS: ReadonlyArray<ExecutionModeOption> = [
   {
     value: 'safe_readonly',
-    labelKey: 'agent.modes.safe_readonly',
-    descKey: 'agent.modes.safe_readonly_desc',
+    labelKey: '只读分析',
+    descKey: '仅查询与分析，禁止任何写入操作',
     icon: 'mdi:eye-outline',
     colorClass: 'text-info',
   },
   {
     value: 'confirm_write',
-    labelKey: 'agent.modes.confirm_write',
-    descKey: 'agent.modes.confirm_write_desc',
+    labelKey: '确认写入',
+    descKey: '所有写操作均弹出审批卡确认后执行',
     icon: 'mdi:shield-check-outline',
     colorClass: 'text-primary',
   },
   {
     value: 'auto_write',
-    labelKey: 'agent.modes.auto_write',
-    descKey: 'agent.modes.auto_write_desc',
+    labelKey: '自动普通写入',
+    descKey: '普通写操作直通，高危操作仍强制审批',
     icon: 'mdi:lightning-bolt-outline',
     colorClass: 'text-warning',
   },
@@ -256,7 +255,6 @@ const emit = defineEmits<{
   updateMode: [mode: AgentExecutionMode]
 }>()
 
-const { t } = useI18n()
 const draft = ref('')
 const isDragging = ref(false)
 const pastedMultiline = ref(false)
@@ -264,7 +262,7 @@ let dragDepth = 0
 
 const pageContextLabel = computed(() => {
   if (!props.pageContext.page_name) return ''
-  return t('agent.contextPrefix', { page: props.pageContext.page_name })
+  return `当前位于：${props.pageContext.page_name}`
 })
 
 const currentModeOption = computed<ExecutionModeOption>(() => {

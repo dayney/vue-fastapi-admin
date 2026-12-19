@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.backup.title')">
+  <PageContainer title="数据库备份">
     <template #action>
       <el-button
         v-permission="'system:backup:create'"
@@ -7,7 +7,7 @@
         @click="openCreateDialog"
       >
         <AppIcon icon="carbon:data-backup" size="sm" class="mr-1.5" />
-        {{ t('views.backup.createBackup') }}
+        立即备份
       </el-button>
     </template>
 
@@ -21,18 +21,18 @@
           v-model="queryItems.filename"
           clearable
           class="w-52!"
-          :placeholder="t('views.backup.filenamePlaceholder')"
+          placeholder="请输入备份文件名"
         />
         <el-select
           v-model="queryItems.trigger_type"
           clearable
           class="w-36!"
-          :placeholder="t('views.backup.triggerTypePlaceholder')"
+          placeholder="请选择触发方式"
         >
           <el-option
             v-for="opt in TRIGGER_OPTIONS"
             :key="opt.value"
-            :label="t(opt.labelKey)"
+            :label="opt.labelKey"
             :value="opt.value"
           />
         </el-select>
@@ -41,70 +41,70 @@
           dict-type="infra_backup_status"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.backup.statusPlaceholder')"
+          placeholder="请选择状态"
         />
       </template>
 
-      <el-table-column prop="filename" :label="t('views.backup.filename')" min-width="230" show-overflow-tooltip>
+      <el-table-column prop="filename" label="文件名" min-width="230" show-overflow-tooltip>
         <template #default="{ row }">
           <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-fg">{{ row.filename }}</code>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.backup.includeUploads')" width="120" align="center">
+      <el-table-column label="包含上传文件" width="120" align="center">
         <template #default="{ row }">
           <el-tag :type="row.include_uploads ? 'primary' : 'info'" size="small">
-            {{ row.include_uploads ? t('common.yes') : t('common.no') }}
+            {{ row.include_uploads ? '是' : '否' }}
           </el-tag>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.backup.triggerType')" width="110" align="center">
+      <el-table-column label="触发方式" width="110" align="center">
         <template #default="{ row }">
           <el-tag :type="row.trigger_type === 'schedule' ? 'warning' : 'primary'" size="small" effect="light">
             {{
               row.trigger_type === 'schedule'
-                ? t('views.backup.triggerSchedule')
-                : t('views.backup.triggerManual')
+                ? '定时备份'
+                : '手动备份'
             }}
           </el-tag>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.backup.fileSize')" width="115" align="center">
+      <el-table-column label="文件大小" width="115" align="center">
         <template #default="{ row }">
           <span class="text-caption text-fg-secondary">{{ formatFileSize(row.file_size) }}</span>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.backup.duration')" width="100" align="center">
+      <el-table-column label="耗时" width="100" align="center">
         <template #default="{ row }">
           <span class="text-caption text-fg-secondary">
-            {{ t('views.backup.durationMs', { ms: row.duration_ms ?? 0 }) }}
+            {{ `${row.duration_ms ?? 0} ms` }}
           </span>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.backup.status')" width="100" align="center">
+      <el-table-column label="状态" width="100" align="center">
         <template #default="{ row }">
           <DictTag dict-type="infra_backup_status" :value="row.status" />
         </template>
       </el-table-column>
 
-      <el-table-column prop="error_msg" :label="t('views.backup.errorMsg')" min-width="180" show-overflow-tooltip>
+      <el-table-column prop="error_msg" label="错误信息" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
           <span v-if="row.error_msg" class="text-caption text-danger">{{ row.error_msg }}</span>
           <span v-else class="text-caption text-fg-muted">-</span>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.backup.createdAt')" min-width="165" align="center">
+      <el-table-column label="创建时间" min-width="165" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('common.actions')" width="230" align="center" fixed="right">
+      <el-table-column label="操作" width="230" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="hasPerm('system:backup:download')"
@@ -113,7 +113,7 @@
             :disabled="row.status !== 1"
             @click="openDownloadDialog(row as BackupItem)"
           >
-            {{ t('views.backup.download') }}
+            下载备份
           </el-button>
           <el-button
             type="info"
@@ -122,16 +122,16 @@
             :disabled="row.status !== 1"
             @click="openRestoreGuide(row as BackupItem)"
           >
-            {{ t('views.backup.restoreGuide') }}
+            恢复指引
           </el-button>
           <el-popconfirm
             v-if="hasPerm('system:backup:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDeleteBackup(row.id)"
           >
             <template #reference>
               <el-button type="danger" link :loading="deletingId === row.id">
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -142,20 +142,20 @@
     <!-- 立即备份选项弹窗 -->
     <CrudDialog
       v-model:visible="createVisible"
-      :title="t('views.backup.createDialogTitle')"
+      title="立即执行数据库备份"
       :loading="creating"
       width="500px"
     >
       <div class="space-y-4">
         <el-alert
-          :title="t('views.backup.backupWarningTip')"
+          title="立即备份将执行 pg_dump，期间请勿重复触发高负载任务。"
           type="info"
           :closable="false"
           show-icon
         />
 
         <el-form label-width="120px">
-          <el-form-item :label="t('views.backup.includeUploads')">
+          <el-form-item label="包含上传文件">
             <el-switch
               :model-value="createForm.include_uploads"
               @change="(val) => (createForm.include_uploads = Boolean(val))"
@@ -164,14 +164,14 @@
         </el-form>
 
         <p class="rounded-lg border border-border-subtle bg-subtle p-3 text-caption text-fg-secondary">
-          {{ t('views.backup.includeUploadsTip') }}
+          开启后将通过 tar.gz 同步打包上传目录（STORAGE_DIR），文件体积与备份耗时将有所增加。
         </p>
       </div>
 
       <template #footer>
-        <el-button @click="createVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button @click="createVisible = false">取消</el-button>
         <el-button type="primary" :loading="creating" @click="handleCreateBackup">
-          {{ t('views.backup.startBackup') }}
+          开始备份
         </el-button>
       </template>
     </CrudDialog>
@@ -179,13 +179,13 @@
     <!-- 下载备份二次密码验证弹窗 -->
     <CrudDialog
       v-model:visible="downloadVisible"
-      :title="t('views.backup.downloadTitle')"
+      title="二次密码验证"
       :loading="downloading"
       width="460px"
     >
       <div class="space-y-4">
         <p class="text-body text-fg-secondary">
-          {{ t('views.backup.downloadTip') }}
+          数据库备份包含完整业务数据，仅超级管理员可下载。请输入当前登录密码进行身份核验：
         </p>
 
         <div v-if="downloadTarget" class="rounded-lg border border-border-subtle bg-subtle px-3 py-2 text-caption text-fg">
@@ -198,13 +198,13 @@
           :rules="downloadRules"
           label-width="95px"
         >
-          <el-form-item :label="t('views.backup.confirmPassword')" prop="password">
+          <el-form-item label="登录密码" prop="password">
             <el-input
               v-model="downloadForm.password"
               type="password"
               show-password
               clearable
-              :placeholder="t('views.backup.confirmPasswordPlaceholder')"
+              placeholder="请输入当前登录密码"
               @keydown.enter.prevent="handleConfirmDownload"
             />
           </el-form-item>
@@ -212,9 +212,9 @@
       </div>
 
       <template #footer>
-        <el-button @click="downloadVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button @click="downloadVisible = false">取消</el-button>
         <el-button type="primary" :loading="downloading" @click="handleConfirmDownload">
-          {{ t('views.backup.confirmDownload') }}
+          验证并下载
         </el-button>
       </template>
     </CrudDialog>
@@ -222,7 +222,7 @@
     <!-- 恢复指引只读弹窗 -->
     <CrudDialog
       v-model:visible="guideVisible"
-      :title="t('views.backup.restoreGuideTitle')"
+      title="数据库恢复指引（只读命令）"
       :show-footer="false"
       width="740px"
     >
@@ -236,19 +236,19 @@
 
         <div>
           <h3 class="mb-2 text-body font-semibold text-fg">
-            {{ t('views.backup.restoreMetaTitle') }}
+            备份与目标库信息
           </h3>
           <el-descriptions :column="2" border size="small">
-            <el-descriptions-item :label="t('views.backup.restoreFilename')">
+            <el-descriptions-item label="备份文件">
               {{ restoreGuide.filename }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.backup.restoreHostPort')">
+            <el-descriptions-item label="数据库地址">
               {{ `${restoreGuide.host}:${restoreGuide.port}` }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.backup.restoreUsername')">
+            <el-descriptions-item label="数据库用户">
               {{ restoreGuide.username }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.backup.restoreDatabase')">
+            <el-descriptions-item label="目标数据库">
               {{ restoreGuide.database }}
             </el-descriptions-item>
           </el-descriptions>
@@ -256,7 +256,7 @@
 
         <div class="space-y-2">
           <h3 class="text-body font-semibold text-fg">
-            {{ t('views.backup.restoreCommandsTitle') }}
+            标准恢复步骤命令
           </h3>
           <div
             v-for="(cmd, idx) in restoreGuide.commands"
@@ -265,11 +265,11 @@
           >
             <div class="mb-1.5 flex items-center justify-between">
               <span class="text-caption font-medium text-fg-secondary">
-                {{ t('views.backup.restoreStepLabel', { step: idx + 1 }) }}
+                {{ `步骤 ${idx + 1}` }}
               </span>
               <el-button type="primary" link size="small" @click="copyCommand(cmd)">
                 <AppIcon icon="material-symbols:content-copy-outline" size="xs" class="mr-1" />
-                {{ t('common.copy') }}
+                复制
               </el-button>
             </div>
             <pre class="app-scroll text-caption text-fg whitespace-pre-wrap break-all">{{ cmd }}</pre>
@@ -279,7 +279,7 @@
         <div class="space-y-2">
           <div class="flex items-center justify-between">
             <h3 class="text-body font-semibold text-fg">
-              {{ t('views.backup.restoreNewDbTitle') }}
+              安全演练：恢复至新建测试库（推荐先验证）
             </h3>
             <el-button
               type="primary"
@@ -288,7 +288,7 @@
               @click="copyCommand(restoreGuide.restore_to_new_db_command)"
             >
               <AppIcon icon="material-symbols:content-copy-outline" size="xs" class="mr-1" />
-              {{ t('common.copy') }}
+              复制
             </el-button>
           </div>
           <pre class="app-scroll rounded-lg border border-default bg-subtle p-3 text-caption text-fg whitespace-pre-wrap break-all">{{
@@ -312,7 +312,6 @@ import {
 import 'element-plus/es/components/alert/style/css'
 import 'element-plus/es/components/descriptions/style/css'
 import 'element-plus/es/components/descriptions-item/style/css'
-import { useI18n } from 'vue-i18n'
 import {
   backupApi,
   type BackupItem,
@@ -333,8 +332,8 @@ import { formatDateTime } from '@/utils/format'
 defineOptions({ name: '数据库备份' })
 
 const TRIGGER_OPTIONS: ReadonlyArray<{ value: 'manual' | 'schedule'; labelKey: string }> = [
-  { value: 'manual', labelKey: 'views.backup.triggerManual' },
-  { value: 'schedule', labelKey: 'views.backup.triggerSchedule' },
+  { value: 'manual', labelKey: '手动备份' },
+  { value: 'schedule', labelKey: '定时备份' },
 ]
 
 function formatFileSize(bytes: number): string {
@@ -360,7 +359,6 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url)
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<BackupItem> | null>(null)
 const queryItems = ref<BackupQuery>({})
@@ -381,7 +379,7 @@ const restoreGuide = ref<BackupRestoreGuide | null>(null)
 const deletingId = ref<number | null>(null)
 
 const downloadRules = computed<FormRules>(() => ({
-  password: [{ required: true, message: t('views.backup.confirmPasswordRequired'), trigger: 'blur' }],
+  password: [{ required: true, message: '请输入当前登录密码', trigger: 'blur' }],
 }))
 
 function openCreateDialog(): void {
@@ -393,7 +391,7 @@ async function handleCreateBackup(): Promise<void> {
   creating.value = true
   try {
     const res = await backupApi.create({ include_uploads: createForm.value.include_uploads })
-    feedback.message.success(res.msg || t('views.backup.backupSuccess'))
+    feedback.message.success(res.msg || '数据库备份成功')
     createVisible.value = false
     await tableRef.value?.handleSearch()
   } finally {
@@ -423,10 +421,10 @@ async function handleConfirmDownload(): Promise<void> {
       downloadTarget.value.filename,
     )
     triggerBlobDownload(blob, filename)
-    feedback.message.success(t('views.backup.downloadSuccess'))
+    feedback.message.success('备份文件已开始下载')
     downloadVisible.value = false
   } catch (err) {
-    const message = err instanceof Error ? err.message : t('http.serverError')
+    const message = err instanceof Error ? err.message : '服务器异常，请稍后重试'
     feedback.message.error(message)
   } finally {
     downloading.value = false
@@ -446,14 +444,14 @@ async function openRestoreGuide(row: BackupItem): Promise<void> {
 
 async function copyCommand(command: string): Promise<void> {
   await navigator.clipboard.writeText(command)
-  feedback.message.success(t('common.copySuccess'))
+  feedback.message.success('复制成功')
 }
 
 async function handleDeleteBackup(id: number): Promise<void> {
   deletingId.value = id
   try {
     const res = await backupApi.delete({ id })
-    feedback.message.success(res.msg || t('common.deleteSuccess'))
+    feedback.message.success(res.msg || '删除成功')
     await tableRef.value?.reload()
   } finally {
     deletingId.value = null

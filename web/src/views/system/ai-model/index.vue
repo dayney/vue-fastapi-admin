@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.aiModel.title')">
+  <PageContainer title="AI 模型管理">
     <template #action>
       <el-button
         v-permission="'system:ai_model:create'"
@@ -7,13 +7,13 @@
         @click="handleAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.aiModel.create') }}
+        新增模型
       </el-button>
     </template>
 
     <div class="mb-4 flex items-center gap-2 rounded-lg border border-default bg-primary-soft px-3.5 py-2.5 text-caption text-primary">
       <AppIcon icon="carbon:information" size="sm" class="shrink-0" />
-      <span>{{ t('views.aiModel.presetHint') }}</span>
+      <span>推荐：开发测试可用 Google AI Studio Gemini OpenAI 兼容端点，未来可直接添加本地 Ollama/vLLM 切换。</span>
     </div>
 
     <CrudTable
@@ -26,13 +26,13 @@
           v-model="queryItems.keyword"
           clearable
           class="w-56!"
-          :placeholder="t('views.aiModel.keywordPlaceholder')"
+          placeholder="搜索编码、名称或模型 ID"
         />
         <el-select
           v-model="queryItems.provider_type"
           clearable
           class="w-48!"
-          :placeholder="t('views.aiModel.providerPlaceholder')"
+          placeholder="筛选供应商"
         >
           <el-option
             v-for="opt in providerOptions"
@@ -45,7 +45,7 @@
           v-model="queryItems.status"
           clearable
           class="w-36!"
-          :placeholder="t('views.aiModel.statusPlaceholder')"
+          placeholder="筛选状态"
         >
           <el-option
             v-for="opt in statusOptions"
@@ -56,13 +56,13 @@
         </el-select>
       </template>
 
-      <el-table-column :label="t('views.aiModel.name')" min-width="170" show-overflow-tooltip>
+      <el-table-column label="模型名称" min-width="170" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="flex flex-col gap-0.5">
             <div class="flex items-center gap-1.5">
               <span class="font-medium text-fg">{{ row.name }}</span>
               <el-tag v-if="row.is_default" type="primary" size="small" effect="dark">
-                {{ t('views.aiModel.defaultTag') }}
+                默认
               </el-tag>
             </div>
             <span class="text-caption text-fg-muted">{{ row.code }}</span>
@@ -70,7 +70,7 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.aiModel.providerType')" width="168" align="center">
+      <el-table-column label="供应商协议" width="168" align="center">
         <template #default="{ row }">
           <el-tag :type="PROVIDER_TAG_MAP[row.provider_type as AIModelProviderType]" size="small" effect="light">
             {{ resolveProviderLabel(row.provider_type as AIModelProviderType) }}
@@ -78,22 +78,22 @@
         </template>
       </el-table-column>
 
-      <el-table-column prop="model_name" :label="t('views.aiModel.modelName')" min-width="136" show-overflow-tooltip />
+      <el-table-column prop="model_name" label="上游模型 ID" min-width="136" show-overflow-tooltip />
 
-      <el-table-column :label="t('views.aiModel.attributes')" min-width="128" align="center">
+      <el-table-column label="属性标识" min-width="128" align="center">
         <template #default="{ row }">
           <div class="flex flex-wrap items-center justify-center gap-1">
             <el-tag :type="row.is_local ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.is_local ? t('views.aiModel.isLocalTag') : t('views.aiModel.isRemoteTag') }}
+              {{ row.is_local ? '本地' : '外部' }}
             </el-tag>
             <el-tag v-if="row.admin_only" type="warning" size="small" effect="light">
-              {{ t('views.aiModel.adminOnlyTag') }}
+              仅管理员
             </el-tag>
           </div>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.aiModel.pricing')" min-width="128" align="right">
+      <el-table-column label="计费单价(每百万 Token)" min-width="128" align="right">
         <template #default="{ row }">
           <span class="text-caption text-fg-secondary">
             {{ row.currency }} {{ row.input_price_per_million }} / {{ row.output_price_per_million }}
@@ -101,26 +101,26 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.aiModel.apiKey')" min-width="112" align="center">
+      <el-table-column label="API Key" min-width="112" align="center">
         <template #default="{ row }">
           <span v-if="row.has_api_key" class="text-caption text-fg-secondary">
             {{ row.api_key_masked }}
           </span>
           <el-tag v-else type="info" size="small" effect="plain">
-            {{ t('views.aiModel.apiKeyEmpty') }}
+            免密/未配置
           </el-tag>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.aiModel.status')" width="76" align="center">
+      <el-table-column label="状态" width="76" align="center">
         <template #default="{ row }">
           <el-tag :type="row.status === 0 ? 'success' : 'danger'" size="small" effect="light">
-            {{ row.status === 0 ? t('views.aiModel.statusNormal') : t('views.aiModel.statusDisabled') }}
+            {{ row.status === 0 ? '启用' : '停用' }}
           </el-tag>
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('common.actions')" width="168" align="center" fixed="right">
+      <el-table-column label="操作" width="168" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="hasPerm('system:ai_model:test')"
@@ -129,7 +129,7 @@
             :loading="testingRowId === row.id"
             @click="handleTestRow(row as AIModelItem)"
           >
-            {{ t('views.aiModel.testBtn') }}
+            测试连通性
           </el-button>
           <el-button
             v-if="hasPerm('system:ai_model:update')"
@@ -137,16 +137,16 @@
             link
             @click="handleOpenEdit(row as AIModelItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <el-popconfirm
             v-if="hasPerm('system:ai_model:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDelete({ id: row.id })"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -167,16 +167,16 @@
         label-width="112px"
       >
         <div class="grid gap-x-4 sm:grid-cols-2">
-          <el-form-item :label="t('views.aiModel.name')" prop="name">
-            <el-input v-model="modalForm.name" clearable :placeholder="t('views.aiModel.namePlaceholder')" />
+          <el-form-item label="模型名称" prop="name">
+            <el-input v-model="modalForm.name" clearable placeholder="请输入展示名称，如 Gemini 2.5 Flash" />
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.code')" prop="code">
-            <el-input v-model="modalForm.code" clearable :placeholder="t('views.aiModel.codePlaceholder')" />
+          <el-form-item label="模型编码" prop="code">
+            <el-input v-model="modalForm.code" clearable placeholder="请输入唯一编码，如 gemini-2.5-flash" />
           </el-form-item>
         </div>
 
         <div class="grid gap-x-4 sm:grid-cols-2">
-          <el-form-item :label="t('views.aiModel.providerType')" prop="provider_type">
+          <el-form-item label="供应商协议" prop="provider_type">
             <el-select v-model="modalForm.provider_type" class="w-full" @change="handleProviderChange">
               <el-option
                 v-for="opt in providerOptions"
@@ -186,33 +186,33 @@
               />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.modelName')" prop="model_name">
-            <el-input v-model="modalForm.model_name" clearable :placeholder="t('views.aiModel.modelNamePlaceholder')" />
+          <el-form-item label="上游模型 ID" prop="model_name">
+            <el-input v-model="modalForm.model_name" clearable placeholder="如 gemini-2.5-flash 或 qwen2.5:14b" />
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.aiModel.baseUrl')" prop="base_url">
-          <el-input v-model="modalForm.base_url" clearable :placeholder="t('views.aiModel.baseUrlPlaceholder')" />
+        <el-form-item label="接口基地址" prop="base_url">
+          <el-input v-model="modalForm.base_url" clearable placeholder="如 https://generativelanguage.googleapis.com/v1beta/openai" />
         </el-form-item>
 
-        <el-form-item :label="t('views.aiModel.apiKey')" prop="api_key">
+        <el-form-item label="API Key" prop="api_key">
           <el-input
             v-model="modalForm.api_key"
             type="password"
             show-password
             clearable
             autocomplete="new-password"
-            :placeholder="modalAction === 'edit' ? t('views.aiModel.apiKeyEditPlaceholder') : t('views.aiModel.apiKeyPlaceholder')"
+            :placeholder="modalAction === 'edit' ? '留空则保持原密钥不变' : '外部模型必填，本地免密模型可留空'"
           />
         </el-form-item>
 
         <div class="grid gap-x-4 sm:grid-cols-2">
-          <el-form-item :label="t('views.aiModel.currency')" prop="currency">
+          <el-form-item label="计价币种" prop="currency">
             <el-select v-model="modalForm.currency" class="w-full">
               <el-option v-for="cur in CURRENCY_OPTIONS" :key="cur" :label="cur" :value="cur" />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.sort')" prop="sort">
+          <el-form-item label="排序" prop="sort">
             <el-input-number
               :model-value="modalForm.sort"
               :step="1"
@@ -224,7 +224,7 @@
         </div>
 
         <div class="grid gap-x-4 sm:grid-cols-2">
-          <el-form-item :label="t('views.aiModel.inputPrice')" prop="input_price_per_million">
+          <el-form-item label="输入单价" prop="input_price_per_million">
             <el-input-number
               :model-value="modalForm.input_price_per_million"
               :min="0"
@@ -235,7 +235,7 @@
               @update:model-value="(val) => (modalForm.input_price_per_million = val ?? 0)"
             />
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.outputPrice')" prop="output_price_per_million">
+          <el-form-item label="输出单价" prop="output_price_per_million">
             <el-input-number
               :model-value="modalForm.output_price_per_million"
               :min="0"
@@ -249,7 +249,7 @@
         </div>
 
         <div class="grid gap-x-4 sm:grid-cols-2">
-          <el-form-item :label="t('views.aiModel.temperature')" prop="temperature">
+          <el-form-item label="采样温度" prop="temperature">
             <el-input-number
               :model-value="modalForm.temperature"
               :min="0"
@@ -261,7 +261,7 @@
               @update:model-value="(val) => (modalForm.temperature = val ?? 0.2)"
             />
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.maxTokens')" prop="max_tokens">
+          <el-form-item label="最大输出 Token" prop="max_tokens">
             <el-input-number
               :model-value="modalForm.max_tokens"
               :min="1"
@@ -275,7 +275,7 @@
         </div>
 
         <div class="grid gap-x-4 sm:grid-cols-2">
-          <el-form-item :label="t('views.aiModel.timeoutSeconds')" prop="timeout_seconds">
+          <el-form-item label="超时(秒)" prop="timeout_seconds">
             <el-input-number
               :model-value="modalForm.timeout_seconds"
               :min="5"
@@ -286,7 +286,7 @@
               @update:model-value="(val) => (modalForm.timeout_seconds = val ?? 120)"
             />
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.status')" prop="status">
+          <el-form-item label="状态" prop="status">
             <el-radio-group
               :model-value="modalForm.status"
               class="flex-nowrap whitespace-nowrap"
@@ -304,16 +304,16 @@
         </div>
 
         <div class="grid gap-x-4 sm:grid-cols-3">
-          <el-form-item :label="t('views.aiModel.isLocal')" prop="is_local">
-            <el-tooltip :content="t('views.aiModel.isLocalTip')" placement="top">
+          <el-form-item label="本地部署" prop="is_local">
+            <el-tooltip content="本地模型强制跳过系统代理直连" placement="top">
               <el-switch
                 :model-value="modalForm.is_local"
                 @update:model-value="(val) => (modalForm.is_local = Boolean(val))"
               />
             </el-tooltip>
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.useProxy')" prop="use_proxy">
-            <el-tooltip :content="t('views.aiModel.useProxyTip')" placement="top">
+          <el-form-item label="走代理访问" prop="use_proxy">
+            <el-tooltip content="启用后端配置的 AI_PROXY_URL 访问外部 API" placement="top">
               <el-switch
                 :model-value="modalForm.use_proxy"
                 :disabled="Boolean(modalForm.is_local)"
@@ -321,8 +321,8 @@
               />
             </el-tooltip>
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.adminOnly')" prop="admin_only">
-            <el-tooltip :content="t('views.aiModel.adminOnlyTip')" placement="top">
+          <el-form-item label="仅管理员可见" prop="admin_only">
+            <el-tooltip content="开启后普通用户的助手下拉框不可见此高阶模型" placement="top">
               <el-switch
                 :model-value="modalForm.admin_only"
                 @update:model-value="(val) => (modalForm.admin_only = Boolean(val))"
@@ -332,13 +332,13 @@
         </div>
 
         <div class="grid gap-x-4 sm:grid-cols-3">
-          <el-form-item :label="t('views.aiModel.supportsTools')" prop="supports_tools">
+          <el-form-item label="支持工具调用" prop="supports_tools">
             <el-switch
               :model-value="modalForm.supports_tools"
               @update:model-value="(val) => (modalForm.supports_tools = Boolean(val))"
             />
           </el-form-item>
-          <el-form-item :label="t('views.aiModel.isDefault')" prop="is_default">
+          <el-form-item label="设为默认" prop="is_default">
             <el-switch
               :model-value="modalForm.is_default"
               @update:model-value="(val) => (modalForm.is_default = Boolean(val))"
@@ -346,14 +346,14 @@
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.aiModel.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="2"
             maxlength="500"
             show-word-limit
-            :placeholder="t('views.aiModel.remarkPlaceholder')"
+            placeholder="请输入模型用途或部署说明"
           />
         </el-form-item>
 
@@ -365,8 +365,8 @@
           class="mt-2"
           :title="
             dialogTestResult.ok
-              ? t('views.aiModel.testSuccess', { ms: dialogTestResult.latency_ms })
-              : t('views.aiModel.testFail', { detail: `${dialogTestResult.latency_ms}ms` })
+              ? `连通成功（耗时 ${dialogTestResult.latency_ms}ms）`
+              : `连通失败：${`${dialogTestResult.latency_ms}ms`}`
           "
           @close="dialogTestResult = null"
         >
@@ -374,7 +374,7 @@
             v-if="dialogTestResult.ok && dialogTestResult.model_reply"
             class="text-caption mt-1 break-all whitespace-pre-wrap"
           >
-            {{ t('views.aiModel.testReplyLabel', { reply: dialogTestResult.model_reply }) }}
+            {{ `模型回复：${dialogTestResult.model_reply}` }}
           </p>
           <p
             v-else-if="!dialogTestResult.ok && dialogTestResult.error_detail"
@@ -395,15 +395,15 @@
             @click="handleTestDialog"
           >
             <AppIcon icon="carbon:connection-signal" size="sm" class="mr-1.5" />
-            {{ t('views.aiModel.testBtn') }}
+            测试连通性
           </el-button>
           <span v-else />
           <div class="flex gap-2">
             <el-button @click="modalVisible = false">
-              {{ t('common.cancel') }}
+              取消
             </el-button>
             <el-button type="primary" :loading="modalLoading" @click="handleSave()">
-              {{ t('common.save') }}
+              保存
             </el-button>
           </div>
         </div>
@@ -415,7 +415,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import type { FormRules, TagProps } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { aiModelApi } from '@/api'
 import CrudDialog from '@/components/crud/CrudDialog.vue'
 import CrudTable from '@/components/crud/CrudTable.vue'
@@ -477,7 +476,6 @@ const PROVIDER_PRESET_BASE_URL: Partial<Record<AIModelProviderType, string>> = {
 
 const PRESET_BASE_URL_SET = new Set(Object.values(PROVIDER_PRESET_BASE_URL))
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<AIModelItem> | null>(null)
 const queryItems = ref<AIModelQuery>({})
@@ -486,15 +484,15 @@ const testingDialog = ref(false)
 const dialogTestResult = ref<AIModelTestResult | null>(null)
 
 const providerOptions = computed<Array<{ value: AIModelProviderType; label: string }>>(() => [
-  { value: 'gemini_openai', label: t('views.aiModel.providerGemini') },
-  { value: 'openai_compatible', label: t('views.aiModel.providerOpenai') },
-  { value: 'ollama', label: t('views.aiModel.providerOllama') },
-  { value: 'vllm', label: t('views.aiModel.providerVllm') },
+  { value: 'gemini_openai', label: 'Gemini (OpenAI 兼容)' },
+  { value: 'openai_compatible', label: 'OpenAI 兼容通用' },
+  { value: 'ollama', label: 'Ollama 本地' },
+  { value: 'vllm', label: 'vLLM 内网' },
 ])
 
 const statusOptions = computed<Array<{ value: number; label: string }>>(() => [
-  { value: 0, label: t('views.aiModel.statusNormal') },
-  { value: 1, label: t('views.aiModel.statusDisabled') },
+  { value: 0, label: '启用' },
+  { value: 1, label: '停用' },
 ])
 
 const {
@@ -509,7 +507,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<AIModelFormModel, AIModelCreatePayload, AIModelUpdatePayload, { id: number }>({
-  name: () => t('views.aiModel.entityName'),
+  name: () => 'AI 模型',
   initForm: () => ({
     code: '',
     name: '',
@@ -539,14 +537,14 @@ const {
 })
 
 const formRules = computed<FormRules>(() => ({
-  name: [{ required: true, message: t('views.aiModel.nameRequired'), trigger: 'blur' }],
-  code: [{ required: true, message: t('views.aiModel.codeRequired'), trigger: 'blur' }],
-  model_name: [{ required: true, message: t('views.aiModel.modelNameRequired'), trigger: 'blur' }],
+  name: [{ required: true, message: '请输入模型名称', trigger: 'blur' }],
+  code: [{ required: true, message: '请输入模型编码', trigger: 'blur' }],
+  model_name: [{ required: true, message: '请输入上游模型 ID', trigger: 'blur' }],
   base_url: [
-    { required: true, message: t('views.aiModel.baseUrlRequired'), trigger: 'blur' },
+    { required: true, message: '请输入接口基地址', trigger: 'blur' },
     {
       pattern: /^https?:\/\/.+/,
-      message: t('views.aiModel.baseUrlInvalid'),
+      message: '接口基地址必须以 http:// 或 https:// 开头',
       trigger: 'blur',
     },
   ],
@@ -555,7 +553,7 @@ const formRules = computed<FormRules>(() => ({
       validator: (_rule, value: string, callback) => {
         const isCreatingRemote = modalAction.value === 'add' && !modalForm.value.is_local
         if (isCreatingRemote && !value.trim()) {
-          callback(new Error(t('views.aiModel.apiKeyRequired')))
+          callback(new Error('非本地模型必须填写 API Key'))
           return
         }
         callback()
@@ -612,14 +610,14 @@ function handleProviderChange(provider: AIModelProviderType): void {
 function showTestResult(result: AIModelTestResult): void {
   if (result.ok) {
     const replySuffix = result.model_reply
-      ? ` · ${t('views.aiModel.testReplyLabel', { reply: result.model_reply })}`
+      ? ` · ${`模型回复：${result.model_reply}`}`
       : ''
     feedback.message.success(
-      `${t('views.aiModel.testSuccess', { ms: result.latency_ms })}${replySuffix}`,
+      `${`连通成功（耗时 ${result.latency_ms}ms）`}${replySuffix}`,
     )
     return
   }
-  feedback.message.error(t('views.aiModel.testFail', { detail: result.error_detail }), {
+  feedback.message.error(`连通失败：${result.error_detail}`, {
     duration: 6000,
     showClose: true,
   })

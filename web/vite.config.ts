@@ -54,7 +54,6 @@ export default defineConfig(({ mode }) => {
         '@vueuse/core',
         'element-plus/es',
         'element-plus/es/locale/lang/zh-cn',
-        'element-plus/es/locale/lang/en',
         'element-plus/es/components/avatar/style/css',
         'element-plus/es/components/breadcrumb/style/css',
         'element-plus/es/components/breadcrumb-item/style/css',
@@ -103,7 +102,7 @@ export default defineConfig(({ mode }) => {
       vue(),
       tailwindcss(),
       AutoImport({
-        imports: ['vue', 'vue-router', 'pinia', 'vue-i18n'],
+        imports: ['vue', 'vue-router', 'pinia'],
         resolvers: [ElementPlusResolver()],
         dts: 'src/types/auto-imports.d.ts',
       }),

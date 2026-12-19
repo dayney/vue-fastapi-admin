@@ -1,4 +1,3 @@
-import { i18n } from '@/i18n'
 import type {
   AgentApprovalConfirmPayload,
   AgentApprovalConfirmResult,
@@ -200,7 +199,7 @@ export const agentApi = {
     if (response.status === 401) {
       const refreshedToken = await tryRefreshAccessToken()
       if (!refreshedToken) {
-        const message = i18n.global.t('agent.errors.unauthorized')
+        const message = '登录状态已失效，请重新登录'
         handlers.onError?.({ code: 401, detail: message })
         throw new Error(message)
       }
@@ -214,7 +213,7 @@ export const agentApi = {
     }
 
     if (!response.body) {
-      const detail = i18n.global.t('agent.errors.streamFailed', { detail: 'Empty stream body' })
+      const detail = '对话流异常中断：响应体为空'
       handlers.onError?.({ code: 500, detail })
       throw new Error(detail)
     }

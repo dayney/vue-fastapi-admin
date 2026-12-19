@@ -5,19 +5,19 @@
         <div class="flex flex-wrap items-center gap-3">
           <el-button @click="router.push('/system/role')">
             <AppIcon icon="material-symbols:arrow-back" size="sm" class="mr-1" />
-            {{ t('views.roleAuthorize.backToList') }}
+            返回角色列表
           </el-button>
           <div>
-            <h1 class="text-title font-semibold text-fg">{{ t('views.roleAuthorize.title') }}</h1>
+            <h1 class="text-title font-semibold text-fg">角色权限配置</h1>
             <p class="text-caption text-fg-secondary">
-              {{ t('views.roleAuthorize.subtitle', { name: roleInfo.name || '...' }) }}
+              {{ `正在为角色「${roleInfo.name || '...'}」配置菜单、页面控件及后端接口权限` }}
             </p>
           </div>
         </div>
 
         <div v-if="activeTab === 'menu' || activeTab === 'api'" class="flex items-center gap-2">
           <el-button :disabled="loading || saving" @click="loadData">
-            {{ t('common.reset') }}
+            重置
           </el-button>
           <el-button
             v-permission="'system:role:authorize'"
@@ -25,7 +25,7 @@
             :loading="saving"
             @click="handleSave"
           >
-            {{ t('views.roleAuthorize.savePermissions') }}
+            保存权限
           </el-button>
         </div>
       </div>
@@ -34,7 +34,7 @@
     <div v-loading="loading" class="rounded-xl border border-default bg-surface p-5 shadow-card">
       <el-empty
         v-if="!loading && visibleTabs.length === 0"
-        :description="t('views.roleAuthorize.noTabPermission')"
+        description="当前账号无权查看任何授权页签"
       />
 
       <el-tabs v-else v-model="activeTab">
@@ -42,7 +42,7 @@
           v-for="tab in visibleTabs"
           :key="tab.name"
           :name="tab.name"
-          :label="t(tab.labelKey)"
+          :label="tab.labelKey"
         >
           <!-- 页签 1：菜单与控件权限矩阵 -->
           <template v-if="tab.name === 'menu'">
@@ -51,7 +51,7 @@
                 v-model="searchKeyword"
                 clearable
                 class="max-w-sm"
-                :placeholder="t('views.roleAuthorize.searchMenuPlaceholder')"
+                placeholder="搜索目录、菜单、路径或控件权限标识..."
               >
                 <template #prefix>
                   <AppIcon icon="mdi:magnify" size="sm" class="text-fg-muted" />
@@ -61,7 +61,7 @@
 
             <el-empty
               v-if="filteredMatrixGroups.length === 0"
-              :description="t('views.roleAuthorize.noMatchedMenus')"
+              description="没有匹配的菜单或控件"
             />
 
             <div v-else class="space-y-4">
@@ -81,19 +81,19 @@
                       <span class="font-semibold text-fg">{{ group.catalog.name }}</span>
                     </el-checkbox>
                     <el-tag v-if="!isMenuEnabled(group.catalog)" type="danger" size="small">
-                      {{ t('views.roleAuthorize.disabledTag') }}
+                      已停用
                     </el-tag>
                   </div>
                   <span v-else class="font-semibold text-fg">
-                    {{ t('views.roleAuthorize.standaloneGroup') }}
+                    顶级直挂菜单
                   </span>
                 </div>
 
                 <!-- 栅格表头 -->
                 <div class="hidden grid-cols-12 border-b border-border-subtle bg-canvas px-4 py-2 text-caption font-medium text-fg-secondary md:grid">
-                  <div class="col-span-3">{{ t('views.roleAuthorize.menuCol') }}</div>
-                  <div class="col-span-5">{{ t('views.roleAuthorize.buttonsCol') }}</div>
-                  <div class="col-span-4">{{ t('views.roleAuthorize.tabsCol') }}</div>
+                  <div class="col-span-3">菜单页面</div>
+                  <div class="col-span-5">操作按钮</div>
+                  <div class="col-span-4">页签控件</div>
                 </div>
 
                 <!-- 页面行 -->
@@ -113,7 +113,7 @@
                           <span class="font-medium text-fg">{{ page.name }}</span>
                         </el-checkbox>
                         <el-tag v-if="!isMenuEnabled(page)" type="danger" size="small">
-                          {{ t('views.roleAuthorize.disabledTag') }}
+                          已停用
                         </el-tag>
                       </div>
                       <p v-if="page.breadcrumb" class="pl-6 text-caption text-fg-muted">
@@ -130,8 +130,8 @@
                         >
                           {{
                             isPageControlsAllChecked(page)
-                              ? t('views.roleAuthorize.clearAllControls')
-                              : t('views.roleAuthorize.selectAllControls')
+                              ? '清空本页控件'
+                              : '全选本页控件'
                           }}
                         </el-button>
                       </div>
@@ -156,7 +156,7 @@
                             </span>
                           </el-checkbox>
                           <el-tag v-if="!isMenuEnabled(btn)" type="danger" size="small">
-                            {{ t('views.roleAuthorize.disabledTag') }}
+                            已停用
                           </el-tag>
                         </div>
                       </div>
@@ -181,7 +181,7 @@
                             </span>
                           </el-checkbox>
                           <el-tag v-if="!isMenuEnabled(tabItem)" type="danger" size="small">
-                            {{ t('views.roleAuthorize.disabledTag') }}
+                            已停用
                           </el-tag>
                         </div>
                       </div>
@@ -199,7 +199,7 @@
                 v-model="apiPattern"
                 clearable
                 class="max-w-sm"
-                :placeholder="t('views.roleAuthorize.searchApiPlaceholder')"
+                placeholder="搜索接口路径或简介..."
               >
                 <template #prefix>
                   <AppIcon icon="mdi:magnify" size="sm" class="text-fg-muted" />
@@ -236,11 +236,11 @@
                 type="info"
                 :closable="false"
                 show-icon
-                :title="t('views.roleAuthorize.dataScopeHint')"
+                title="配置该角色用户在业务查询（如用户列表、导出等）中可访问的数据范围；多角色用户取最大权限并集。"
               />
 
               <el-form label-width="110px">
-                <el-form-item :label="t('views.roleAuthorize.dataScopeLabel')">
+                <el-form-item label="数据范围">
                   <DictRadio
                     v-model="dataScopeForm.data_scope"
                     dict-type="system_data_scope"
@@ -250,26 +250,26 @@
 
                 <el-form-item
                   v-if="dataScopeForm.data_scope === 2"
-                  :label="t('views.roleAuthorize.customDeptsLabel')"
+                  label="自定义部门"
                 >
                   <div class="w-full rounded-xl border border-default bg-canvas p-4">
                     <div class="mb-3 flex items-center justify-between border-b border-border-subtle pb-2">
                       <span class="text-caption text-fg-secondary">
-                        {{ t('views.roleAuthorize.customDeptsLabel') }}
+                        自定义部门
                       </span>
                       <div class="flex items-center gap-2">
                         <el-button type="primary" link @click="selectAllDepts">
-                          {{ t('views.roleAuthorize.selectAllDepts') }}
+                          全选
                         </el-button>
                         <el-button type="info" link @click="clearSelectedDepts">
-                          {{ t('views.roleAuthorize.clearDepts') }}
+                          清空
                         </el-button>
                       </div>
                     </div>
 
                     <el-empty
                       v-if="deptTreeOptions.length === 0"
-                      :description="t('views.roleAuthorize.customDeptsEmpty')"
+                      description="暂无部门数据"
                       :image-size="48"
                     />
                     <el-tree
@@ -294,7 +294,7 @@
                     :loading="savingDataScope"
                     @click="handleSaveDataScope"
                   >
-                    {{ t('views.roleAuthorize.saveDataScope') }}
+                    保存数据权限
                   </el-button>
                 </el-form-item>
               </el-form>
@@ -312,7 +312,7 @@
                     @click="openAddMembersDialog"
                   >
                     <AppIcon icon="material-symbols:person-add" size="sm" class="mr-1.5" />
-                    {{ t('views.roleAuthorize.addMembers') }}
+                    添加成员
                   </el-button>
                   <el-button
                     v-permission="'system:role:authorize'"
@@ -321,7 +321,7 @@
                     :disabled="selectedMemberIds.length === 0 || memberActionLoading"
                     @click="handleBatchRemoveMembers"
                   >
-                    {{ t('views.roleAuthorize.batchRemoveMembers') }}
+                    批量移除
                   </el-button>
                 </div>
               </div>
@@ -338,50 +338,50 @@
                     v-model="memberQuery.username"
                     clearable
                     class="w-48!"
-                    :placeholder="t('views.roleAuthorize.memberUsernamePlaceholder')"
+                    placeholder="搜索用户名"
                   />
                   <DictSelect
                     v-model="memberQuery.status"
                     dict-type="common_status"
                     value-type="number"
                     class="w-36!"
-                    :placeholder="t('views.roleAuthorize.memberStatusPlaceholder')"
+                    placeholder="筛选状态"
                   />
                 </template>
 
                 <el-table-column type="selection" width="48" align="center" />
-                <el-table-column prop="username" :label="t('views.roleAuthorize.memberUsername')" min-width="130" />
-                <el-table-column :label="t('views.roleAuthorize.memberNickname')" min-width="130" show-overflow-tooltip>
+                <el-table-column prop="username" label="用户名" min-width="130" />
+                <el-table-column label="昵称 / 姓名" min-width="130" show-overflow-tooltip>
                   <template #default="{ row }">
                     {{ row.nickname || row.alias || '-' }}
                   </template>
                 </el-table-column>
-                <el-table-column :label="t('views.roleAuthorize.memberDept')" min-width="130" show-overflow-tooltip>
+                <el-table-column label="所属部门" min-width="130" show-overflow-tooltip>
                   <template #default="{ row }">
                     {{ row.dept?.name || '-' }}
                   </template>
                 </el-table-column>
-                <el-table-column prop="email" :label="t('views.roleAuthorize.memberEmail')" min-width="170" show-overflow-tooltip />
-                <el-table-column :label="t('views.roleAuthorize.memberStatus')" width="95" align="center">
+                <el-table-column prop="email" label="邮箱" min-width="170" show-overflow-tooltip />
+                <el-table-column label="状态" width="95" align="center">
                   <template #default="{ row }">
                     <DictTag dict-type="common_status" :value="row.status" />
                   </template>
                 </el-table-column>
-                <el-table-column :label="t('views.roleAuthorize.memberCreatedAt')" min-width="165" align="center">
+                <el-table-column label="创建时间" min-width="165" align="center">
                   <template #default="{ row }">
                     {{ formatDateTime(row.created_at) }}
                   </template>
                 </el-table-column>
-                <el-table-column :label="t('common.actions')" width="100" align="center" fixed="right">
+                <el-table-column label="操作" width="100" align="center" fixed="right">
                   <template #default="{ row }">
                     <el-popconfirm
                       v-if="hasPerm('system:role:authorize')"
-                      :title="t('views.roleAuthorize.removeMemberConfirm')"
+                      title="确定将该成员从当前角色移除吗？"
                       @confirm="handleRemoveSingleMember(row.id)"
                     >
                       <template #reference>
                         <el-button type="danger" link>
-                          {{ t('views.roleAuthorize.removeMember') }}
+                          移除
                         </el-button>
                       </template>
                     </el-popconfirm>
@@ -397,7 +397,7 @@
     <!-- 添加角色成员弹窗 -->
     <CrudDialog
       v-model:visible="addMembersDialogVisible"
-      :title="t('views.roleAuthorize.addMembersDialogTitle', { name: roleInfo.name || '...' })"
+      :title="`添加角色成员 — ${roleInfo.name || '...'}`"
       :loading="addingMembers"
       width="720px"
     >
@@ -407,14 +407,14 @@
             v-model="candidateSearchKeyword"
             clearable
             class="max-w-xs"
-            :placeholder="t('views.roleAuthorize.searchUserPlaceholder')"
+            placeholder="按用户名搜索用户..."
           >
             <template #prefix>
               <AppIcon icon="mdi:magnify" size="sm" class="text-fg-muted" />
             </template>
           </el-input>
           <el-button type="primary" @click="loadCandidateUsers(1)">
-            {{ t('common.search') }}
+            搜索
           </el-button>
         </div>
 
@@ -427,19 +427,19 @@
           @selection-change="handleCandidateSelectionChange"
         >
           <el-table-column type="selection" width="48" align="center" />
-          <el-table-column prop="username" :label="t('views.roleAuthorize.memberUsername')" min-width="120" />
-          <el-table-column :label="t('views.roleAuthorize.memberNickname')" min-width="120" show-overflow-tooltip>
+          <el-table-column prop="username" label="用户名" min-width="120" />
+          <el-table-column label="昵称 / 姓名" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
               {{ row.nickname || row.alias || '-' }}
             </template>
           </el-table-column>
-          <el-table-column :label="t('views.roleAuthorize.memberDept')" min-width="120" show-overflow-tooltip>
+          <el-table-column label="所属部门" min-width="120" show-overflow-tooltip>
             <template #default="{ row }">
               {{ row.dept?.name || '-' }}
             </template>
           </el-table-column>
-          <el-table-column prop="email" :label="t('views.roleAuthorize.memberEmail')" min-width="160" show-overflow-tooltip />
-          <el-table-column :label="t('views.roleAuthorize.memberStatus')" width="90" align="center">
+          <el-table-column prop="email" label="邮箱" min-width="160" show-overflow-tooltip />
+          <el-table-column label="状态" width="90" align="center">
             <template #default="{ row }">
               <DictTag dict-type="common_status" :value="row.status" />
             </template>
@@ -460,7 +460,7 @@
 
       <template #footer>
         <el-button @click="addMembersDialogVisible = false">
-          {{ t('common.cancel') }}
+          取消
         </el-button>
         <el-button
           type="primary"
@@ -468,7 +468,7 @@
           :disabled="selectedCandidateIds.length === 0"
           @click="submitAddMembers"
         >
-          {{ t('views.roleAuthorize.confirmAddMembers', { count: selectedCandidateIds.length }) }}
+          {{ `确认添加 (${selectedCandidateIds.length})` }}
         </el-button>
       </template>
     </CrudDialog>
@@ -480,7 +480,6 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElLoading, type ElTree } from 'element-plus'
 import type { TreeNodeData } from 'element-plus/es/components/tree/src/tree.type'
-import { useI18n } from 'vue-i18n'
 import { apiManageApi, deptApi, menuApi } from '@/api'
 import { roleApi, type RoleMemberItem, type RoleMembersQuery } from '@/api/role'
 import { userApi, type UserWithPostsItem } from '@/api/user'
@@ -522,7 +521,6 @@ interface ApiTreeNode {
   children?: ApiTreeNode[]
 }
 
-const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { hasPerm, filterPermTabs } = usePermission()
@@ -893,7 +891,7 @@ function clearSelectedDepts(): void {
 
 async function handleSaveDataScope(): Promise<void> {
   if (dataScopeForm.data_scope === 2 && dataScopeForm.data_scope_dept_ids.length === 0) {
-    feedback.message.warning(t('views.roleAuthorize.customDeptsRequired'))
+    feedback.message.warning('选择「自定义部门」时请至少勾选一个部门')
     return
   }
 
@@ -904,7 +902,7 @@ async function handleSaveDataScope(): Promise<void> {
       data_scope: dataScopeForm.data_scope,
       data_scope_dept_ids: dataScopeForm.data_scope === 2 ? dataScopeForm.data_scope_dept_ids : null,
     })
-    feedback.message.success(res.msg || t('views.roleAuthorize.saveDataScopeSuccess'))
+    feedback.message.success(res.msg || '数据权限保存成功')
   } finally {
     savingDataScope.value = false
   }
@@ -929,7 +927,7 @@ async function handleRemoveSingleMember(userId: number): Promise<void> {
       user_ids: [userId],
     })
     feedback.message.success(
-      res.msg || t('views.roleAuthorize.removeMembersSuccess', { count: res.data.removed_count }),
+      res.msg || `成功移除 ${res.data.removed_count} 名成员`,
     )
     await membersTableRef.value?.reload()
   } finally {
@@ -940,7 +938,7 @@ async function handleRemoveSingleMember(userId: number): Promise<void> {
 async function handleBatchRemoveMembers(): Promise<void> {
   if (selectedMemberIds.value.length === 0) return
   await feedback.confirm(
-    t('views.roleAuthorize.batchRemoveMembersConfirm', { count: selectedMemberIds.value.length }),
+    `确定将选中的 ${selectedMemberIds.value.length} 名成员从当前角色移除吗？`,
   )
 
   memberActionLoading.value = true
@@ -950,7 +948,7 @@ async function handleBatchRemoveMembers(): Promise<void> {
       user_ids: selectedMemberIds.value,
     })
     feedback.message.success(
-      res.msg || t('views.roleAuthorize.removeMembersSuccess', { count: res.data.removed_count }),
+      res.msg || `成功移除 ${res.data.removed_count} 名成员`,
     )
     await membersTableRef.value?.reload()
   } finally {
@@ -987,7 +985,7 @@ function handleCandidateSelectionChange(rows: UserWithPostsItem[]): void {
 
 async function submitAddMembers(): Promise<void> {
   if (selectedCandidateIds.value.length === 0) {
-    feedback.message.warning(t('views.roleAuthorize.selectMembersRequired'))
+    feedback.message.warning('请至少选择一个用户')
     return
   }
 
@@ -998,7 +996,7 @@ async function submitAddMembers(): Promise<void> {
       user_ids: selectedCandidateIds.value,
     })
     feedback.message.success(
-      res.msg || t('views.roleAuthorize.addMembersSuccess', { count: res.data.added_count }),
+      res.msg || `成功添加 ${res.data.added_count} 名成员`,
     )
     addMembersDialogVisible.value = false
     await membersTableRef.value?.handleSearch()
@@ -1074,7 +1072,7 @@ async function handleSave(): Promise<void> {
       menu_ids: Array.from(checkedMenuIds.value),
       api_infos: apiInfos,
     })
-    feedback.message.success(res.msg || t('views.roleAuthorize.saveSuccess'))
+    feedback.message.success(res.msg || '角色权限保存成功')
     await loadData()
   } finally {
     saving.value = false

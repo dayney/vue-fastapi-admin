@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.auditlog.title')">
+  <PageContainer title="审计日志">
     <CrudTable
       ref="tableRef"
       v-model:query-items="queryItems"
@@ -13,25 +13,25 @@
           v-model="queryItems.username"
           clearable
           class="w-36!"
-          :placeholder="t('views.auditlog.usernamePlaceholder')"
+          placeholder="请输入用户名称"
         />
         <el-input
           v-model="queryItems.module"
           clearable
           class="w-36!"
-          :placeholder="t('views.auditlog.modulePlaceholder')"
+          placeholder="请输入功能模块"
         />
         <el-input
           v-model="queryItems.summary"
           clearable
           class="w-40!"
-          :placeholder="t('views.auditlog.summaryPlaceholder')"
+          placeholder="请输入接口概要"
         />
         <el-select
           v-model="queryItems.method"
           clearable
           class="w-32!"
-          :placeholder="t('views.auditlog.methodPlaceholder')"
+          placeholder="请选择请求方法"
         >
           <el-option
             v-for="method in HTTP_METHODS"
@@ -44,26 +44,26 @@
           v-model="queryItems.path"
           clearable
           class="w-40!"
-          :placeholder="t('views.auditlog.pathPlaceholder')"
+          placeholder="请输入请求路径"
         />
         <el-input
           v-model="queryItems.trace_id"
           clearable
           class="w-44!"
-          :placeholder="t('views.auditlog.traceIdPlaceholder')"
+          placeholder="请输入链路追踪 ID"
         />
         <el-input
           v-model="queryItems.status"
           clearable
           class="w-28!"
-          :placeholder="t('views.auditlog.statusPlaceholder')"
+          placeholder="请输入状态码"
         />
         <el-date-picker
           v-model="datetimeRange"
           type="datetimerange"
           value-format="YYYY-MM-DD HH:mm:ss"
-          :start-placeholder="t('views.auditlog.startTimePlaceholder')"
-          :end-placeholder="t('views.auditlog.endTimePlaceholder')"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
           class="w-88!"
         />
       </template>
@@ -72,28 +72,28 @@
         <el-table-column
           v-if="isColVisible('username')"
           prop="username"
-          :label="t('views.auditlog.username')"
+          label="用户名称"
           min-width="105"
           show-overflow-tooltip
         />
         <el-table-column
           v-if="isColVisible('summary')"
           prop="summary"
-          :label="t('views.auditlog.summary')"
+          label="接口概要"
           min-width="140"
           show-overflow-tooltip
         />
         <el-table-column
           v-if="isColVisible('module')"
           prop="module"
-          :label="t('views.auditlog.module')"
+          label="功能模块"
           min-width="105"
           show-overflow-tooltip
         />
         <el-table-column
           v-if="isColVisible('method')"
           prop="method"
-          :label="t('views.auditlog.method')"
+          label="请求方法"
           width="95"
           align="center"
         >
@@ -106,14 +106,14 @@
         <el-table-column
           v-if="isColVisible('path')"
           prop="path"
-          :label="t('views.auditlog.path')"
+          label="请求路径"
           min-width="170"
           show-overflow-tooltip
         />
         <el-table-column
           v-if="isColVisible('status')"
           prop="status"
-          :label="t('views.auditlog.status')"
+          label="状态码"
           width="90"
           align="center"
         >
@@ -126,7 +126,7 @@
         <el-table-column
           v-if="isColVisible('user_ip')"
           prop="user_ip"
-          :label="t('views.auditlog.userIp')"
+          label="请求 IP"
           min-width="125"
           show-overflow-tooltip
         >
@@ -137,7 +137,7 @@
         <el-table-column
           v-if="isColVisible('user_agent')"
           prop="user_agent"
-          :label="t('views.auditlog.userAgent')"
+          label="User-Agent"
           min-width="180"
           show-overflow-tooltip
         >
@@ -148,7 +148,7 @@
         <el-table-column
           v-if="isColVisible('trace_id')"
           prop="trace_id"
-          :label="t('views.auditlog.traceId')"
+          label="链路 ID"
           min-width="150"
           show-overflow-tooltip
         >
@@ -157,7 +157,7 @@
               v-if="row.trace_id"
               type="button"
               class="inline-flex max-w-full items-center gap-1 truncate font-mono text-caption text-primary hover:underline"
-              :title="t('views.auditlog.copyTraceId')"
+              title="复制 TraceID"
               @click="copyTraceId(row.trace_id)"
             >
               <span class="truncate">{{ row.trace_id }}</span>
@@ -167,7 +167,7 @@
         </el-table-column>
         <el-table-column
           v-if="isColVisible('request_args')"
-          :label="t('views.auditlog.requestBody')"
+          label="请求参数"
           width="90"
           align="center"
         >
@@ -182,14 +182,14 @@
                 </button>
               </template>
               <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
-                safeFormatJson(row.request_args) || t('common.noData')
+                safeFormatJson(row.request_args) || '暂无数据'
               }}</pre>
             </el-popover>
           </template>
         </el-table-column>
         <el-table-column
           v-if="isColVisible('response_body')"
-          :label="t('views.auditlog.responseBody')"
+          label="响应结果"
           width="90"
           align="center"
         >
@@ -204,26 +204,26 @@
                 </button>
               </template>
               <pre class="app-scroll max-h-80 rounded-lg bg-subtle p-3 text-caption text-fg">{{
-                safeFormatJson(row.response_body) || t('common.noData')
+                safeFormatJson(row.response_body) || '暂无数据'
               }}</pre>
             </el-popover>
           </template>
         </el-table-column>
         <el-table-column
           v-if="isColVisible('response_time')"
-          :label="t('views.auditlog.responseTime')"
+          label="耗时"
           width="90"
           align="center"
         >
           <template #default="{ row }">
             <span class="text-caption text-fg-secondary">
-              {{ t('views.auditlog.secondsUnit', { time: row.response_time }) }}
+              {{ `${row.response_time} s` }}
             </span>
           </template>
         </el-table-column>
         <el-table-column
           v-if="isColVisible('created_at')"
-          :label="t('views.auditlog.createdAt')"
+          label="操作时间"
           min-width="165"
           align="center"
         >
@@ -231,10 +231,10 @@
             {{ formatDateTime(row.created_at) }}
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="80" align="center" fixed="right">
+        <el-table-column label="操作" width="80" align="center" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" link @click="openDetail(row as AuditLogItem)">
-              {{ t('views.auditlog.detailBtn') }}
+              详情
             </el-button>
           </template>
         </el-table-column>
@@ -243,59 +243,59 @@
 
     <el-drawer
       v-model="drawerVisible"
-      :title="t('views.auditlog.drawerTitle')"
+      title="审计日志详情"
       size="640px"
       destroy-on-close
     >
       <div v-if="activeDetail" class="space-y-5">
         <section>
-          <h3 class="mb-3 text-subtitle font-semibold text-fg">{{ t('views.auditlog.basicSection') }}</h3>
+          <h3 class="mb-3 text-subtitle font-semibold text-fg">请求元数据</h3>
           <el-descriptions :column="2" border size="small">
-            <el-descriptions-item :label="t('views.auditlog.username')">
+            <el-descriptions-item label="用户名称">
               {{ activeDetail.username || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.module')">
+            <el-descriptions-item label="功能模块">
               {{ activeDetail.module || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.method')">
+            <el-descriptions-item label="请求方法">
               <el-tag :type="resolveMethodTagType(activeDetail.method)" size="small">
                 {{ activeDetail.method }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.status')">
+            <el-descriptions-item label="状态码">
               <el-tag :type="activeDetail.status >= 400 ? 'danger' : 'success'" size="small">
                 {{ activeDetail.status }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.userIp')">
+            <el-descriptions-item label="请求 IP">
               {{ activeDetail.user_ip || '-' }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.createdAt')">
+            <el-descriptions-item label="操作时间">
               {{ formatDateTime(activeDetail.created_at) }}
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.path')" :span="2">
+            <el-descriptions-item label="请求路径" :span="2">
               <span class="break-all">{{ activeDetail.path }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.traceId')" :span="2">
+            <el-descriptions-item label="链路 ID" :span="2">
               <span class="break-all font-mono">{{ activeDetail.trace_id || '-' }}</span>
             </el-descriptions-item>
-            <el-descriptions-item :label="t('views.auditlog.userAgent')" :span="2">
+            <el-descriptions-item label="User-Agent" :span="2">
               <span class="break-all text-caption text-fg-secondary">{{ activeDetail.user_agent || '-' }}</span>
             </el-descriptions-item>
           </el-descriptions>
         </section>
 
         <section>
-          <h3 class="mb-2 text-subtitle font-semibold text-fg">{{ t('views.auditlog.requestBody') }}</h3>
+          <h3 class="mb-2 text-subtitle font-semibold text-fg">请求参数</h3>
           <pre class="app-scroll max-h-60 rounded-lg border border-default bg-subtle p-3 text-caption text-fg">{{
-            safeFormatJson(activeDetail.request_args) || t('common.noData')
+            safeFormatJson(activeDetail.request_args) || '暂无数据'
           }}</pre>
         </section>
 
         <section>
-          <h3 class="mb-2 text-subtitle font-semibold text-fg">{{ t('views.auditlog.responseBody') }}</h3>
+          <h3 class="mb-2 text-subtitle font-semibold text-fg">响应结果</h3>
           <pre class="app-scroll max-h-60 rounded-lg border border-default bg-subtle p-3 text-caption text-fg">{{
-            safeFormatJson(activeDetail.response_body) || t('common.noData')
+            safeFormatJson(activeDetail.response_body) || '暂无数据'
           }}</pre>
         </section>
       </div>
@@ -306,7 +306,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
-import { useI18n } from 'vue-i18n'
 import { auditLogApi } from '@/api'
 import CrudTable from '@/components/crud/CrudTable.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
@@ -333,7 +332,6 @@ function getDefaultDayRange(): [string, string] {
   return [`${today} 00:00:00`, `${today} 23:59:59`]
 }
 
-const { t } = useI18n()
 const tableRef = ref<CrudTableExpose<AuditLogItem> | null>(null)
 const initialRange = getDefaultDayRange()
 const datetimeRange = ref<[string, string] | null>([...initialRange])
@@ -347,19 +345,19 @@ const drawerVisible = ref(false)
 const activeDetail = ref<AuditLogItem | null>(null)
 
 const configurableColumns = computed(() => [
-  { key: 'username', label: t('views.auditlog.username') },
-  { key: 'summary', label: t('views.auditlog.summary') },
-  { key: 'module', label: t('views.auditlog.module') },
-  { key: 'method', label: t('views.auditlog.method') },
-  { key: 'path', label: t('views.auditlog.path') },
-  { key: 'status', label: t('views.auditlog.status') },
-  { key: 'user_ip', label: t('views.auditlog.userIp') },
-  { key: 'user_agent', label: t('views.auditlog.userAgent') },
-  { key: 'trace_id', label: t('views.auditlog.traceId') },
-  { key: 'request_args', label: t('views.auditlog.requestBody') },
-  { key: 'response_body', label: t('views.auditlog.responseBody') },
-  { key: 'response_time', label: t('views.auditlog.responseTime') },
-  { key: 'created_at', label: t('views.auditlog.createdAt') },
+  { key: 'username', label: '用户名称' },
+  { key: 'summary', label: '接口概要' },
+  { key: 'module', label: '功能模块' },
+  { key: 'method', label: '请求方法' },
+  { key: 'path', label: '请求路径' },
+  { key: 'status', label: '状态码' },
+  { key: 'user_ip', label: '请求 IP' },
+  { key: 'user_agent', label: 'User-Agent' },
+  { key: 'trace_id', label: '链路 ID' },
+  { key: 'request_args', label: '请求参数' },
+  { key: 'response_body', label: '响应结果' },
+  { key: 'response_time', label: '耗时' },
+  { key: 'created_at', label: '操作时间' },
 ])
 
 function normalizeStatusQuery(status: AuditLogQuery['status']): number | undefined {
@@ -412,7 +410,7 @@ function openDetail(row: AuditLogItem): void {
 
 async function copyTraceId(traceId: string): Promise<void> {
   await navigator.clipboard.writeText(traceId)
-  feedback.message.success(t('common.copySuccess'))
+  feedback.message.success('复制成功')
 }
 
 onMounted(() => {

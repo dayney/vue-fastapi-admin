@@ -7,7 +7,7 @@
     >
       <div class="flex min-w-0 items-center gap-2">
         <AppIcon icon="carbon:bullhorn" size="sm" class="shrink-0" />
-        <span class="shrink-0 font-semibold">{{ t('layout.announcementPrefix') }}:</span>
+        <span class="shrink-0 font-semibold">系统公告:</span>
         <span class="truncate text-fg">{{ siteStore.siteConfig.announcementBanner }}</span>
       </div>
       <button
@@ -65,20 +65,20 @@
     <!-- 重要未读公告弹窗 -->
     <el-dialog
       v-model="noticeDialogVisible"
-      :title="t('layout.unreadNoticeTitle')"
+      title="重要公告通知"
       width="540px"
       align-center
     >
       <div v-if="unreadNotice" class="space-y-3">
         <div class="flex flex-wrap items-center gap-2">
           <el-tag v-if="unreadNotice.is_top" type="danger" size="small" effect="light">
-            {{ t('layout.unreadNoticeTopTag') }}
+            置顶
           </el-tag>
           <el-tag :type="unreadNotice.type === 2 ? 'warning' : 'primary'" size="small" effect="light">
             {{
               unreadNotice.type === 2
-                ? t('layout.unreadNoticeTypeAnnouncement')
-                : t('layout.unreadNoticeTypeNotice')
+                ? '公告'
+                : '通知'
             }}
           </el-tag>
           <span class="text-subtitle font-semibold text-fg">{{ unreadNotice.title }}</span>
@@ -96,10 +96,10 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <el-button @click="noticeDialogVisible = false">
-            {{ t('layout.closeNoticeLater') }}
+            稍后查看
           </el-button>
           <el-button type="primary" :loading="markingNoticeRead" @click="handleMarkNoticeRead">
-            {{ t('layout.markNoticeRead') }}
+            已知晓并标记已读
           </el-button>
         </div>
       </template>
@@ -110,7 +110,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
-import { useI18n } from 'vue-i18n'
 import { authApi, type LatestUnreadNotice } from '@/api/auth'
 import AgentWorkspaceShell from '@/components/agent/AgentWorkspaceShell.vue'
 import GlobalSearch from '@/components/common/GlobalSearch.vue'
@@ -124,7 +123,6 @@ import AppMain from './components/AppMain.vue'
 import AppTags from './components/AppTags.vue'
 import SideBar from './components/SideBar.vue'
 
-const { t } = useI18n()
 const appStore = useAppStore()
 const siteStore = useSiteStore()
 useVersionCheck()

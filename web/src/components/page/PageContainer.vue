@@ -24,8 +24,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { resolveRouteTitle } from '@/i18n'
-
+import { resolveRouteTitle } from '@/utils/routeTitle'
 const props = withDefaults(
   defineProps<{
     title?: string

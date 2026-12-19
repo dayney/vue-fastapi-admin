@@ -2,8 +2,8 @@
   <ErrorPageView
     status-code="403"
     icon="custom:forbidden"
-    title-key="views.errors.title403"
-    desc-key="views.errors.desc403"
+    title-key="无权访问"
+    desc-key="抱歉，您没有访问该页面的权限，请联系管理员分配角色权限。"
   />
 </template>
 

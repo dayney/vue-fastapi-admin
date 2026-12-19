@@ -20,7 +20,7 @@
         @click="handleAction(item.key)"
       >
         <AppIcon :icon="item.icon" size="xs" />
-        <span>{{ t(item.labelKey) }}</span>
+        <span>{{ item.labelKey }}</span>
       </button>
     </div>
   </Teleport>
@@ -30,7 +30,6 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { onClickOutside } from '@vueuse/core'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import { useAppStore, useTagsStore } from '@/stores'
 
@@ -44,7 +43,6 @@ const props = defineProps<{
 
 const visible = defineModel<boolean>('visible', { default: false })
 const menuRef = ref<HTMLElement | null>(null)
-const { t } = useI18n()
 const route = useRoute()
 const appStore = useAppStore()
 const tagsStore = useTagsStore()
@@ -63,31 +61,31 @@ const menuOptions = computed<
   return [
     {
       key: 'reload',
-      labelKey: 'layout.tabReload',
+      labelKey: '重新加载',
       icon: 'mdi:refresh',
       disabled: !isCurrentActive,
     },
     {
       key: 'close',
-      labelKey: 'layout.tabClose',
+      labelKey: '关闭当前',
       icon: 'mdi:close',
       disabled: tagsCount <= 1,
     },
     {
       key: 'close-other',
-      labelKey: 'layout.tabCloseOther',
+      labelKey: '关闭其他',
       icon: 'mdi:arrow-expand-horizontal',
       disabled: tagsCount <= 1,
     },
     {
       key: 'close-left',
-      labelKey: 'layout.tabCloseLeft',
+      labelKey: '关闭左侧',
       icon: 'mdi:arrow-expand-left',
       disabled: tagsCount <= 1 || curIdx <= 0,
     },
     {
       key: 'close-right',
-      labelKey: 'layout.tabCloseRight',
+      labelKey: '关闭右侧',
       icon: 'mdi:arrow-expand-right',
       disabled: tagsCount <= 1 || curIdx === -1 || curIdx >= tagsCount - 1,
     },

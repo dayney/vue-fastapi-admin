@@ -1,7 +1,7 @@
 <template>
   <el-select
     :model-value="modelValue"
-    :placeholder="placeholder || t('components.dict.emptyOption')"
+    :placeholder="placeholder || '请选择'"
     :clearable="clearable"
     :disabled="disabled"
     :multiple="multiple"
@@ -19,7 +19,6 @@
 
 <script setup lang="ts" generic="T extends string | number | Array<string | number> | undefined = string | number | undefined">
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { useDict } from '@/composables/useDict'
 
 const props = withDefaults(
@@ -46,7 +45,6 @@ const emit = defineEmits<{
   'update:modelValue': [value: T]
 }>()
 
-const { t } = useI18n()
 const { getOptions } = useDict(props.dictType)
 
 const parsedOptions = computed(() =>

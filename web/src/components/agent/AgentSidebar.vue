@@ -3,12 +3,12 @@
     <div class="shrink-0 p-3">
       <el-button type="primary" plain class="w-full" @click="emit('create')">
         <AppIcon icon="mdi:plus" size="sm" class="mr-1.5" />
-        {{ t('agent.newChat') }}
+        新建对话
       </el-button>
     </div>
 
     <div class="px-3 pb-1.5 text-caption font-medium text-fg-muted">
-      {{ t('agent.history') }}
+      历史会话
     </div>
 
     <div v-if="loading" class="flex flex-1 items-center justify-center">
@@ -19,7 +19,7 @@
       v-else-if="conversations.length === 0"
       class="flex flex-1 items-center justify-center px-4 text-center text-caption text-fg-muted"
     >
-      {{ t('agent.noConversations') }}
+      暂无历史会话
     </div>
 
     <div v-else class="app-scroll flex-1 space-y-1 px-2 pb-3">
@@ -50,11 +50,11 @@
             @click="emit('select', conv.id)"
           >
             <AppIcon icon="mdi:message-text-outline" size="xs" class="shrink-0 opacity-80" />
-            <span class="truncate text-body">{{ conv.title || t('agent.untitledConversation') }}</span>
+            <span class="truncate text-body">{{ conv.title || '新对话' }}</span>
           </button>
 
           <div class="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-            <el-tooltip :content="t('agent.renameConversation')" placement="top">
+            <el-tooltip content="重命名" placement="top">
               <button
                 type="button"
                 class="flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-surface hover:text-fg"
@@ -65,7 +65,7 @@
             </el-tooltip>
 
             <el-popconfirm
-              :title="t('agent.deleteConfirm')"
+              title="确定删除该会话吗？删除后不会影响历史计费记录。"
               @confirm="emit('delete', conv.id)"
             >
               <template #reference>
@@ -87,7 +87,6 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import type { AgentConversation } from '@/types/agent'
 
@@ -104,7 +103,6 @@ const emit = defineEmits<{
   delete: [id: number]
 }>()
 
-const { t } = useI18n()
 const editingId = ref<number | null>(null)
 const editingTitle = ref('')
 

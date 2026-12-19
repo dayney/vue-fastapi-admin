@@ -1,7 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { agentApi } from '@/api/agent'
-import { i18n } from '@/i18n'
 import type {
   AgentApprovalConfirmPayload,
   AgentApprovalItem,
@@ -230,7 +229,7 @@ export const useAgentStore = defineStore('agent', () => {
     if (idx !== -1) {
       conversations.value[idx] = res.data
     }
-    feedback.message.success(i18n.global.t('agent.renameSuccess'))
+    feedback.message.success('重命名成功')
   }
 
   async function deleteConversation(id: number): Promise<void> {
@@ -240,13 +239,13 @@ export const useAgentStore = defineStore('agent', () => {
       activeConversationId.value = null
       messages.value = []
     }
-    feedback.message.success(i18n.global.t('agent.deleteSuccess'))
+    feedback.message.success('会话已删除')
   }
 
   async function uploadAttachment(file: File): Promise<AgentAttachment> {
     const lowerName = file.name.toLowerCase()
     if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.xlsx')) {
-      const msg = i18n.global.t('agent.invalidFileType')
+      const msg = '仅支持上传 .csv 或 .xlsx 格式的文件'
       feedback.message.warning(msg)
       throw new Error(msg)
     }
@@ -254,11 +253,11 @@ export const useAgentStore = defineStore('agent', () => {
     try {
       const res = await agentApi.uploadAttachment(file)
       pendingAttachments.value.push(res.data)
-      feedback.message.success(i18n.global.t('agent.uploadSuccess', { name: res.data.filename }))
+      feedback.message.success(`已附加文件：${res.data.filename}`)
       return res.data
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
-      feedback.message.error(i18n.global.t('agent.uploadFailed', { detail }))
+      feedback.message.error(`附件上传失败：${detail}`)
       throw error
     } finally {
       uploadingAttachment.value = false
@@ -430,11 +429,11 @@ export const useAgentStore = defineStore('agent', () => {
             streamMsg.error_detail = evt.detail
             if (evt.code === 429) {
               feedback.message.warning(
-                i18n.global.t('agent.errors.rateLimited', { detail: evt.detail }),
+                `请求过于频繁或已达今日上限：${evt.detail}`,
               )
             } else {
               feedback.message.error(
-                i18n.global.t('agent.errors.streamFailed', { detail: evt.detail }),
+                `对话流异常中断：${evt.detail}`,
               )
             }
           },
@@ -517,13 +516,13 @@ export const useAgentStore = defineStore('agent', () => {
       if (payload.decision === 'approve') {
         if (data.status === 'failed') {
           feedback.message.error(
-            data.error_message || i18n.global.t('agent.approval.statusFailed'),
+            data.error_message || '执行失败',
           )
         } else {
-          feedback.message.success(res.msg || i18n.global.t('agent.approval.approveSuccess'))
+          feedback.message.success(res.msg || '审批已确认并执行完成')
         }
       } else {
-        feedback.message.info(res.msg || i18n.global.t('agent.approval.rejectSuccess'))
+        feedback.message.info(res.msg || '已拒绝该操作')
       }
     } finally {
       confirmingApprovalUids.value[approvalUid] = false

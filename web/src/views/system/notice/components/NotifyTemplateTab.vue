@@ -7,7 +7,7 @@
         @click="handleAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.notice.createTemplate') }}
+        新增模板
       </el-button>
     </div>
 
@@ -21,53 +21,53 @@
           v-model="queryItems.code"
           clearable
           class="w-44!"
-          :placeholder="t('views.notice.templateCodePlaceholder')"
+          placeholder="请输入模板编码（如 order_paid）"
         />
         <el-input
           v-model="queryItems.name"
           clearable
           class="w-44!"
-          :placeholder="t('views.notice.templateNamePlaceholder')"
+          placeholder="请输入模板名称"
         />
         <DictSelect
           v-model="queryItems.type"
           dict-type="system_notice_type"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.notice.noticeTypePlaceholder')"
+          placeholder="请选择类型"
         />
         <DictSelect
           v-model="queryItems.status"
           dict-type="common_status"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.notice.noticeStatusPlaceholder')"
+          placeholder="请选择状态"
         />
       </template>
 
-      <el-table-column :label="t('views.notice.templateCode')" min-width="170">
+      <el-table-column label="模板编码" min-width="170">
         <template #default="{ row }">
           <div class="flex items-center gap-1.5">
             <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.code }}</code>
             <el-tag v-if="row.is_builtin" type="info" size="small">
-              {{ t('views.notice.builtinTag') }}
+              内置
             </el-tag>
           </div>
         </template>
       </el-table-column>
 
-      <el-table-column prop="name" :label="t('views.notice.templateName')" min-width="150" show-overflow-tooltip />
-      <el-table-column prop="nickname" :label="t('views.notice.senderNickname')" min-width="115" show-overflow-tooltip />
+      <el-table-column prop="name" label="模板名称" min-width="150" show-overflow-tooltip />
+      <el-table-column prop="nickname" label="发送人昵称" min-width="115" show-overflow-tooltip />
 
-      <el-table-column :label="t('views.notice.templateType')" width="95" align="center">
+      <el-table-column label="消息类型" width="95" align="center">
         <template #default="{ row }">
           <DictTag dict-type="system_notice_type" :value="row.type" />
         </template>
       </el-table-column>
 
-      <el-table-column prop="content" :label="t('views.notice.templateContent')" min-width="230" show-overflow-tooltip />
+      <el-table-column prop="content" label="模板内容" min-width="230" show-overflow-tooltip />
 
-      <el-table-column :label="t('views.notice.templateParams')" min-width="150">
+      <el-table-column label="模板参数" min-width="150">
         <template #default="{ row }">
           <div v-if="row.params?.length" class="flex flex-wrap gap-1">
             <el-tag
@@ -84,19 +84,19 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('views.notice.noticeStatus')" width="95" align="center">
+      <el-table-column label="状态" width="95" align="center">
         <template #default="{ row }">
           <DictTag dict-type="common_status" :value="row.status" />
         </template>
       </el-table-column>
 
-      <el-table-column prop="remark" :label="t('views.notice.remark')" min-width="140" show-overflow-tooltip>
+      <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.remark || '-' }}
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('common.actions')" width="150" align="center" fixed="right">
+      <el-table-column label="操作" width="150" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="hasPerm('system:notice:update')"
@@ -104,25 +104,25 @@
             link
             @click="handleOpenEdit(row as NotifyTemplateItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <el-tooltip
             v-if="hasPerm('system:notice:delete') && row.is_builtin"
-            :content="t('views.notice.builtinDeleteTip')"
+            content="内置模板禁止删除"
             placement="top"
           >
             <el-button type="danger" link disabled>
-              {{ t('common.delete') }}
+              删除
             </el-button>
           </el-tooltip>
           <el-popconfirm
             v-else-if="hasPerm('system:notice:delete')"
-            :title="t('common.deleteConfirm')"
+            title="确定删除该记录吗？"
             @confirm="handleDelete({ id: row.id })"
           >
             <template #reference>
               <el-button type="danger" link>
-                {{ t('common.delete') }}
+                删除
               </el-button>
             </template>
           </el-popconfirm>
@@ -144,56 +144,56 @@
         label-width="110px"
       >
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.notice.templateCode')" prop="code">
+          <el-form-item label="模板编码" prop="code">
             <el-input
               v-model="modalForm.code"
               clearable
               :disabled="modalAction === 'edit' && modalForm.is_builtin"
-              :placeholder="t('views.notice.templateCodePlaceholder')"
+              placeholder="请输入模板编码（如 order_paid）"
             />
             <p v-if="modalAction === 'edit' && modalForm.is_builtin" class="mt-1 text-caption text-fg-muted">
-              {{ t('views.notice.builtinCodeTip') }}
+              内置模板编码不允许修改
             </p>
           </el-form-item>
-          <el-form-item :label="t('views.notice.templateName')" prop="name">
+          <el-form-item label="模板名称" prop="name">
             <el-input
               v-model="modalForm.name"
               clearable
-              :placeholder="t('views.notice.templateNamePlaceholder')"
+              placeholder="请输入模板名称"
             />
           </el-form-item>
         </div>
 
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.notice.senderNickname')" prop="nickname">
+          <el-form-item label="发送人昵称" prop="nickname">
             <el-input
               v-model="modalForm.nickname"
               clearable
-              :placeholder="t('views.notice.senderNicknamePlaceholder')"
+              placeholder="请输入发送人昵称"
             />
           </el-form-item>
-          <el-form-item :label="t('views.notice.templateType')" prop="type">
+          <el-form-item label="消息类型" prop="type">
             <DictRadio v-model="modalForm.type" dict-type="system_notice_type" value-type="number" />
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.notice.noticeStatus')" prop="status">
+        <el-form-item label="状态" prop="status">
           <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
         </el-form-item>
 
-        <el-form-item :label="t('views.notice.templateContent')" prop="content">
+        <el-form-item label="模板内容" prop="content">
           <el-input
             v-model="modalForm.content"
             type="textarea"
             :rows="4"
-            :placeholder="t('views.notice.templateContentPlaceholder')"
+            placeholder="请输入模板内容，支持 {param} 占位符"
           />
           <div class="mt-2 w-full space-y-1.5 rounded-lg border border-border-subtle bg-subtle p-2.5">
             <p class="text-caption text-fg-secondary">
-              {{ t('views.notice.templateParamHint') }}
+              支持使用 {param} 形式插入动态参数占位符，例如：{title}、{summary}。
             </p>
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-caption text-fg-muted">{{ t('views.notice.templateParsedParams') }}:</span>
+              <span class="text-caption text-fg-muted">已识别占位符:</span>
               <template v-if="parsedPlaceholders.length > 0">
                 <el-tag
                   v-for="param in parsedPlaceholders"
@@ -206,18 +206,18 @@
                 </el-tag>
               </template>
               <span v-else class="text-caption text-fg-muted">
-                {{ t('views.notice.templateNoParams') }}
+                暂无占位符
               </span>
             </div>
           </div>
         </el-form-item>
 
-        <el-form-item :label="t('views.notice.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="2"
-            :placeholder="t('views.notice.remarkPlaceholder')"
+            placeholder="请输入备注"
           />
         </el-form-item>
       </el-form>
@@ -228,7 +228,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import {
   notifyApi,
   type NotifyTemplateItem,
@@ -272,7 +271,6 @@ function extractPlaceholders(content: string): string[] {
   return keys
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const tableRef = ref<CrudTableExpose<NotifyTemplateItem> | null>(null)
 const queryItems = ref<NotifyTemplateQuery>({})
@@ -294,7 +292,7 @@ const {
   TemplateFormModel,
   { id: number }
 >({
-  name: () => t('views.notice.entityTemplate'),
+  name: () => '站内信模板',
   initForm: () => ({
     code: '',
     name: '',
@@ -335,15 +333,15 @@ const {
 const parsedPlaceholders = computed(() => extractPlaceholders(modalForm.value.content))
 
 const formRules = computed<FormRules>(() => ({
-  code: [{ required: true, message: t('views.notice.templateCodeRequired'), trigger: 'blur' }],
-  name: [{ required: true, message: t('views.notice.templateNameRequired'), trigger: 'blur' }],
-  nickname: [{ required: true, message: t('views.notice.senderNicknameRequired'), trigger: 'blur' }],
+  code: [{ required: true, message: '请输入模板编码', trigger: 'blur' }],
+  name: [{ required: true, message: '请输入模板名称', trigger: 'blur' }],
+  nickname: [{ required: true, message: '请输入发送人昵称', trigger: 'blur' }],
   content: [
-    { required: true, message: t('views.notice.templateContentRequired'), trigger: 'blur' },
+    { required: true, message: '请输入模板内容', trigger: 'blur' },
     {
       validator: (_rule, value: string, callback) => {
         if (/\{\s*\}/.test(value || '')) {
-          callback(new Error(t('views.notice.templateEmptyPlaceholderError')))
+          callback(new Error('模板内容不允许包含空占位符 {}'))
           return
         }
         callback()

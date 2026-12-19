@@ -1,7 +1,7 @@
 <template>
   <el-drawer
     v-model="visible"
-    :title="t('views.dict.drawerTitle', { name: dictType?.name ?? '', type: dictType?.type ?? '' })"
+    :title="`字典数据 — ${dictType?.name ?? ''} (${dictType?.type ?? ''})`"
     size="920px"
     destroy-on-close
   >
@@ -13,7 +13,7 @@
           @click="handleOpenAdd"
         >
           <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-          {{ t('views.dict.addData') }}
+          新增字典项
         </el-button>
       </div>
 
@@ -28,18 +28,18 @@
             v-model="queryItems.label"
             clearable
             class="w-48!"
-            :placeholder="t('views.dict.dataLabelPlaceholder')"
+            placeholder="搜索字典标签"
           />
           <DictSelect
             v-model="queryItems.status"
             dict-type="common_status"
             value-type="number"
             class="w-36!"
-            :placeholder="t('views.dict.statusPlaceholder')"
+            placeholder="筛选状态"
           />
         </template>
 
-        <el-table-column :label="t('views.dict.label')" min-width="140">
+        <el-table-column label="字典标签" min-width="140">
           <template #default="{ row }">
             <el-tag
               :type="resolveTagType(row.color_type)"
@@ -50,35 +50,35 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="value" :label="t('views.dict.value')" min-width="110" show-overflow-tooltip>
+        <el-table-column prop="value" label="字典键值" min-width="110" show-overflow-tooltip>
           <template #default="{ row }">
             <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.value }}</code>
           </template>
         </el-table-column>
-        <el-table-column :label="t('views.dict.labelEnUs')" min-width="130" show-overflow-tooltip>
+        <el-table-column label="英文标签" min-width="130" show-overflow-tooltip>
           <template #default="{ row }">
             {{ row.label_i18n?.['en-US'] || '-' }}
           </template>
         </el-table-column>
-        <el-table-column prop="sort" :label="t('views.dict.sort')" width="75" align="center" />
-        <el-table-column :label="t('views.dict.isDefault')" width="85" align="center">
+        <el-table-column prop="sort" label="排序" width="75" align="center" />
+        <el-table-column label="默认选中" width="85" align="center">
           <template #default="{ row }">
             <el-tag :type="row.is_default ? 'success' : 'info'" size="small">
-              {{ row.is_default ? t('views.dict.defaultYes') : t('views.dict.defaultNo') }}
+              {{ row.is_default ? '默认' : '否' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column :label="t('views.dict.status')" width="85" align="center">
+        <el-table-column label="状态" width="85" align="center">
           <template #default="{ row }">
             <DictTag dict-type="common_status" :value="row.status" />
           </template>
         </el-table-column>
-        <el-table-column prop="remark" :label="t('views.dict.remark')" min-width="120" show-overflow-tooltip>
+        <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip>
           <template #default="{ row }">
             {{ row.remark || '-' }}
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="130" align="center" fixed="right">
+        <el-table-column label="操作" width="130" align="center" fixed="right">
           <template #default="{ row }">
             <el-button
               v-if="hasPerm('system:dict:update')"
@@ -86,16 +86,16 @@
               link
               @click="handleOpenEdit(row as DictDataItem)"
             >
-              {{ t('common.edit') }}
+              编辑
             </el-button>
             <el-popconfirm
               v-if="hasPerm('system:dict:delete')"
-              :title="t('common.deleteConfirm')"
+              title="确定删除该记录吗？"
               @confirm="handleDelete({ id: row.id })"
             >
               <template #reference>
                 <el-button type="danger" link>
-                  {{ t('common.delete') }}
+                  删除
                 </el-button>
               </template>
             </el-popconfirm>
@@ -117,33 +117,33 @@
         :rules="formRules"
         label-width="120px"
       >
-        <el-form-item :label="t('views.dict.label')" prop="label">
-          <el-input v-model="modalForm.label" clearable :placeholder="t('views.dict.labelPlaceholder')" />
+        <el-form-item label="字典标签" prop="label">
+          <el-input v-model="modalForm.label" clearable placeholder="请输入字典标签" />
         </el-form-item>
-        <el-form-item :label="t('views.dict.value')" prop="value">
-          <el-input v-model="modalForm.value" clearable :placeholder="t('views.dict.valuePlaceholder')" />
+        <el-form-item label="字典键值" prop="value">
+          <el-input v-model="modalForm.value" clearable placeholder="请输入字典键值" />
         </el-form-item>
-        <el-form-item :label="t('views.dict.labelEnUs')" prop="enUsLabel">
-          <el-input v-model="modalForm.enUsLabel" clearable :placeholder="t('views.dict.labelEnUsPlaceholder')" />
+        <el-form-item label="英文标签" prop="enUsLabel">
+          <el-input v-model="modalForm.enUsLabel" clearable placeholder="可选，用于英文环境展示" />
         </el-form-item>
-        <el-form-item :label="t('views.dict.colorType')" prop="color_type">
+        <el-form-item label="标签样式" prop="color_type">
           <div class="flex w-full items-center gap-3">
             <el-select
               v-model="modalForm.color_type"
               clearable
               class="flex-1"
-              :placeholder="t('views.dict.colorTypePlaceholder')"
+              placeholder="请选择标签样式"
             >
               <el-option
                 v-for="option in COLOR_TYPE_OPTIONS"
                 :key="option.value"
-                :label="t(option.labelKey)"
+                :label="option.labelKey"
                 :value="option.value"
               >
                 <div class="flex items-center justify-between gap-2">
-                  <span>{{ t(option.labelKey) }}</span>
+                  <span>{{ option.labelKey }}</span>
                   <el-tag :type="option.value" size="small">
-                    {{ modalForm.label || t('views.dict.colorPreview') }}
+                    {{ modalForm.label || '标签预览' }}
                   </el-tag>
                 </div>
               </el-option>
@@ -153,37 +153,37 @@
               :class="modalForm.css_class || undefined"
               size="default"
             >
-              {{ modalForm.label || t('views.dict.colorPreview') }}
+              {{ modalForm.label || '标签预览' }}
             </el-tag>
           </div>
         </el-form-item>
-        <el-form-item :label="t('views.dict.cssClass')" prop="css_class">
-          <el-input v-model="modalForm.css_class" clearable :placeholder="t('views.dict.cssClassPlaceholder')" />
+        <el-form-item label="样式类名" prop="css_class">
+          <el-input v-model="modalForm.css_class" clearable placeholder="可选自定义 Tailwind/CSS 类名" />
         </el-form-item>
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.dict.sort')" prop="sort">
+          <el-form-item label="排序" prop="sort">
             <el-input-number
               :model-value="modalForm.sort"
               :min="0"
               @change="(val: number | undefined) => (modalForm.sort = val ?? 0)"
             />
           </el-form-item>
-          <el-form-item :label="t('views.dict.isDefault')" prop="is_default">
+          <el-form-item label="默认选中" prop="is_default">
             <el-switch
               :model-value="modalForm.is_default"
               @change="(val) => (modalForm.is_default = Boolean(val))"
             />
           </el-form-item>
         </div>
-        <el-form-item :label="t('views.dict.status')" prop="status">
+        <el-form-item label="状态" prop="status">
           <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
         </el-form-item>
-        <el-form-item :label="t('views.dict.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="2"
-            :placeholder="t('views.dict.remarkPlaceholder')"
+            placeholder="请输入备注说明"
           />
         </el-form-item>
       </el-form>
@@ -194,7 +194,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import {
   dictApi,
   type DictDataCreatePayload,
@@ -216,11 +215,11 @@ import type { DictColorType } from '@/types/common'
 import type { CrudTableExpose } from '@/types/crud'
 
 const COLOR_TYPE_OPTIONS: ReadonlyArray<{ value: DictColorType; labelKey: string }> = [
-  { value: 'primary', labelKey: 'views.dict.colorPrimary' },
-  { value: 'success', labelKey: 'views.dict.colorSuccess' },
-  { value: 'info', labelKey: 'views.dict.colorInfo' },
-  { value: 'warning', labelKey: 'views.dict.colorWarning' },
-  { value: 'danger', labelKey: 'views.dict.colorDanger' },
+  { value: 'primary', labelKey: '主要 (Primary)' },
+  { value: 'success', labelKey: '成功 (Success)' },
+  { value: 'info', labelKey: '信息 (Info)' },
+  { value: 'warning', labelKey: '警告 (Warning)' },
+  { value: 'danger', labelKey: '危险 (Danger)' },
 ]
 
 const VALID_COLOR_TYPES = new Set<DictColorType>(['primary', 'success', 'info', 'warning', 'danger'])
@@ -245,7 +244,6 @@ const props = defineProps<{
 
 const visible = defineModel<boolean>('visible', { default: false })
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const dictStore = useDictStore()
 
@@ -294,7 +292,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<DictDataFormModel, DictDataFormModel, DictDataFormModel, { id: number }>({
-  name: () => t('views.dict.dataEntityName'),
+  name: () => '字典项',
   initForm: () => ({
     dict_type: props.dictType?.type ?? '',
     label: '',
@@ -317,8 +315,8 @@ const {
 })
 
 const formRules = computed<FormRules>(() => ({
-  label: [{ required: true, message: t('views.dict.labelRequired'), trigger: 'blur' }],
-  value: [{ required: true, message: t('views.dict.valueRequired'), trigger: 'blur' }],
+  label: [{ required: true, message: '请输入字典标签', trigger: 'blur' }],
+  value: [{ required: true, message: '请输入字典键值', trigger: 'blur' }],
 }))
 
 function handleOpenAdd(): void {

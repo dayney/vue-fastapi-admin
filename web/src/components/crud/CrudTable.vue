@@ -12,16 +12,16 @@
           <template #reference>
             <el-button size="small" plain>
               <AppIcon icon="mdi:view-column-outline" size="sm" class="mr-1" />
-              {{ t('components.crudTable.columnSettings') }}
+              列设置
             </el-button>
           </template>
           <div class="flex flex-col gap-2">
             <div class="flex items-center justify-between border-b border-border-subtle pb-2">
               <span class="text-caption font-semibold text-fg">
-                {{ t('components.crudTable.columnSettingsTitle') }}
+                显示列配置
               </span>
               <el-button type="primary" link size="small" @click="resetColumnVisibility">
-                {{ t('components.crudTable.resetColumns') }}
+                重置
               </el-button>
             </div>
             <el-checkbox-group
@@ -75,7 +75,6 @@
 <script setup lang="ts" generic="TRow extends object, TQuery extends object">
 import { computed, nextTick, ref, watch } from 'vue'
 import { ElLoading } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import type { ApiResponse, PaginatedResponse } from '@/types/api'
 import { lStorage } from '@/utils/storage'
@@ -119,8 +118,6 @@ const emit = defineEmits<{
   selectionChange: [rows: TRow[]]
   dataChange: [rows: TRow[]]
 }>()
-
-const { t } = useI18n()
 
 const initQuerySnapshot: TQuery = { ...queryItems.value }
 const loading = ref(false)

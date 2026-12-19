@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.user.title')">
+  <PageContainer title="用户管理">
     <template #action>
       <el-button
         v-permission="'system:user:create'"
@@ -7,7 +7,7 @@
         @click="handleOpenAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.user.createUser') }}
+        新建用户
       </el-button>
       <el-button
         v-permission="'system:user:import'"
@@ -15,7 +15,7 @@
         @click="importDialogVisible = true"
       >
         <AppIcon icon="material-symbols:upload" size="sm" class="mr-1.5" />
-        {{ t('views.user.importUsers') }}
+        导入用户
       </el-button>
       <el-button
         v-permission="'system:user:export'"
@@ -24,7 +24,7 @@
         @click="handleExportUsers"
       >
         <AppIcon icon="material-symbols:download" size="sm" class="mr-1.5" />
-        {{ t('views.user.exportUsers') }}
+        导出用户
       </el-button>
     </template>
 
@@ -34,21 +34,21 @@
         class="shrink-0 rounded-xl border border-default bg-surface p-4 shadow-card transition-all lg:w-64"
       >
         <div class="mb-3 flex items-center justify-between">
-          <h2 class="text-subtitle font-semibold text-fg">{{ t('views.user.deptList') }}</h2>
+          <h2 class="text-subtitle font-semibold text-fg">组织部门</h2>
           <el-button
             v-if="selectedDeptId !== undefined"
             type="primary"
             link
             @click="clearDeptFilter"
           >
-            {{ t('views.user.allDepts') }}
+            全部部门
           </el-button>
         </div>
 
         <el-input
           v-model="deptFilterText"
           clearable
-          :placeholder="t('views.user.deptSearchPlaceholder')"
+          placeholder="筛选部门名称"
           class="mb-3"
         >
           <template #prefix>
@@ -77,7 +77,7 @@
           class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-default bg-surface px-4 py-2.5 shadow-card"
         >
           <span class="text-caption text-fg-secondary">
-            {{ t('views.user.selectedCount', { count: selectedUsers.length }) }}
+            {{ `已选 ${selectedUsers.length} 项` }}
           </span>
           <div class="flex flex-wrap items-center gap-2">
             <el-button
@@ -88,7 +88,7 @@
               :disabled="selectedUsers.length === 0 || batchLoading"
               @click="handleBatchStatus(0)"
             >
-              {{ t('views.user.batchEnable') }}
+              批量启用
             </el-button>
             <el-button
               v-if="hasPerm('system:user:update')"
@@ -98,7 +98,7 @@
               :disabled="selectedUsers.length === 0 || batchLoading"
               @click="handleBatchStatus(1)"
             >
-              {{ t('views.user.batchDisable') }}
+              批量停用
             </el-button>
             <el-button
               v-if="hasPerm('system:user:delete')"
@@ -108,7 +108,7 @@
               :disabled="selectedUsers.length === 0 || batchLoading"
               @click="handleBatchDelete"
             >
-              {{ t('views.user.batchDelete') }}
+              批量删除
             </el-button>
           </div>
         </div>
@@ -127,26 +127,26 @@
               v-model="queryItems.username"
               clearable
               class="w-40!"
-              :placeholder="t('views.user.usernamePlaceholder')"
+              placeholder="请输入用户名称"
             />
             <el-input
               v-model="queryItems.email"
               clearable
               class="w-44!"
-              :placeholder="t('views.user.emailPlaceholder')"
+              placeholder="请输入邮箱地址"
             />
             <el-input
               v-model="queryItems.phone"
               clearable
               class="w-36!"
-              :placeholder="t('views.user.phonePlaceholder')"
+              placeholder="请输入手机号"
             />
             <DictSelect
               v-model="queryItems.status"
               dict-type="common_status"
               value-type="number"
               class="w-32!"
-              :placeholder="t('views.user.statusPlaceholder')"
+              placeholder="筛选状态"
             />
           </template>
 
@@ -155,14 +155,14 @@
             <el-table-column
               v-if="isColVisible('username')"
               prop="username"
-              :label="t('views.user.username')"
+              label="用户名称"
               min-width="110"
               show-overflow-tooltip
             />
             <el-table-column
               v-if="isColVisible('nickname')"
               prop="nickname"
-              :label="t('views.user.nickname')"
+              label="用户昵称"
               min-width="110"
               show-overflow-tooltip
             >
@@ -173,14 +173,14 @@
             <el-table-column
               v-if="isColVisible('email')"
               prop="email"
-              :label="t('views.user.email')"
+              label="邮箱"
               min-width="160"
               show-overflow-tooltip
             />
             <el-table-column
               v-if="isColVisible('phone')"
               prop="phone"
-              :label="t('views.user.phone')"
+              label="手机号"
               min-width="120"
               show-overflow-tooltip
             >
@@ -190,7 +190,7 @@
             </el-table-column>
             <el-table-column
               v-if="isColVisible('sex')"
-              :label="t('views.user.sex')"
+              label="性别"
               width="80"
               align="center"
             >
@@ -200,7 +200,7 @@
             </el-table-column>
             <el-table-column
               v-if="isColVisible('roles')"
-              :label="t('views.user.roles')"
+              label="用户角色"
               min-width="140"
             >
               <template #default="{ row }">
@@ -219,7 +219,7 @@
             </el-table-column>
             <el-table-column
               v-if="isColVisible('posts')"
-              :label="t('views.user.posts')"
+              label="所属岗位"
               min-width="140"
             >
               <template #default="{ row }">
@@ -239,7 +239,7 @@
             </el-table-column>
             <el-table-column
               v-if="isColVisible('dept')"
-              :label="t('views.user.dept')"
+              label="所属部门"
               min-width="110"
               show-overflow-tooltip
             >
@@ -249,19 +249,19 @@
             </el-table-column>
             <el-table-column
               v-if="isColVisible('is_superuser')"
-              :label="t('views.user.isSuperuser')"
+              label="超级用户"
               width="95"
               align="center"
             >
               <template #default="{ row }">
                 <el-tag :type="row.is_superuser ? 'warning' : 'info'" size="small">
-                  {{ row.is_superuser ? t('common.yes') : t('common.no') }}
+                  {{ row.is_superuser ? '是' : '否' }}
                 </el-tag>
               </template>
             </el-table-column>
             <el-table-column
               v-if="isColVisible('last_login')"
-              :label="t('views.user.lastLogin')"
+              label="上次登录"
               min-width="160"
               align="center"
             >
@@ -271,7 +271,7 @@
             </el-table-column>
             <el-table-column
               v-if="isColVisible('status')"
-              :label="t('views.user.status')"
+              label="状态"
               width="90"
               align="center"
             >
@@ -286,7 +286,7 @@
                 />
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.actions')" width="210" align="center" fixed="right">
+            <el-table-column label="操作" width="210" align="center" fixed="right">
               <template #default="{ row }">
                 <el-button
                   v-if="hasPerm('system:user:update')"
@@ -294,16 +294,16 @@
                   link
                   @click="handleOpenEdit(row as UserWithPostsItem)"
                 >
-                  {{ t('common.edit') }}
+                  编辑
                 </el-button>
                 <el-popconfirm
                   v-if="hasPerm('system:user:delete')"
-                  :title="t('common.deleteConfirm')"
+                  title="确定删除该记录吗？"
                   @confirm="handleDelete({ user_id: row.id })"
                 >
                   <template #reference>
                     <el-button type="danger" link>
-                      {{ t('common.delete') }}
+                      删除
                     </el-button>
                   </template>
                 </el-popconfirm>
@@ -313,7 +313,7 @@
                   link
                   @click="openResetPasswordDialog(row as UserWithPostsItem)"
                 >
-                  {{ t('views.user.resetPassword') }}
+                  重置密码
                 </el-button>
               </template>
             </el-table-column>
@@ -336,66 +336,66 @@
         label-width="105px"
       >
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.user.username')" prop="username">
-            <el-input v-model="modalForm.username" clearable :placeholder="t('views.user.usernamePlaceholder')" />
+          <el-form-item label="用户名称" prop="username">
+            <el-input v-model="modalForm.username" clearable placeholder="请输入用户名称" />
           </el-form-item>
-          <el-form-item :label="t('views.user.nickname')" prop="nickname">
-            <el-input v-model="modalForm.nickname" clearable :placeholder="t('views.user.nicknamePlaceholder')" />
+          <el-form-item label="用户昵称" prop="nickname">
+            <el-input v-model="modalForm.nickname" clearable placeholder="请输入用户昵称" />
           </el-form-item>
-          <el-form-item :label="t('views.user.alias')" prop="alias">
-            <el-input v-model="modalForm.alias" clearable :placeholder="t('views.user.aliasPlaceholder')" />
+          <el-form-item label="姓名" prop="alias">
+            <el-input v-model="modalForm.alias" clearable placeholder="请输入真实姓名" />
           </el-form-item>
-          <el-form-item :label="t('views.user.phone')" prop="phone">
-            <el-input v-model="modalForm.phone" clearable :placeholder="t('views.user.phonePlaceholder')" />
+          <el-form-item label="手机号" prop="phone">
+            <el-input v-model="modalForm.phone" clearable placeholder="请输入手机号" />
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.user.email')" prop="email">
-          <el-input v-model="modalForm.email" clearable :placeholder="t('views.user.emailPlaceholder')" />
+        <el-form-item label="邮箱" prop="email">
+          <el-input v-model="modalForm.email" clearable placeholder="请输入邮箱地址" />
         </el-form-item>
 
         <div v-if="modalAction === 'add'" class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.user.password')" prop="password">
+          <el-form-item label="密码" prop="password">
             <el-input
               v-model="modalForm.password"
               type="password"
               show-password
               clearable
-              :placeholder="t('views.user.passwordPlaceholder')"
+              placeholder="请输入登录密码"
             />
           </el-form-item>
-          <el-form-item :label="t('views.user.confirmPassword')" prop="confirmPassword">
+          <el-form-item label="确认密码" prop="confirmPassword">
             <el-input
               v-model="modalForm.confirmPassword"
               type="password"
               show-password
               clearable
-              :placeholder="t('views.user.confirmPasswordPlaceholder')"
+              placeholder="请再次输入密码"
             />
           </el-form-item>
         </div>
 
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.user.sex')" prop="sex">
+          <el-form-item label="性别" prop="sex">
             <DictSelect v-model="modalForm.sex" dict-type="system_user_sex" value-type="number" :clearable="false" />
           </el-form-item>
-          <el-form-item :label="t('views.user.dept')" prop="dept_id">
+          <el-form-item label="所属部门" prop="dept_id">
             <AppTreeSelect
               v-model="modalForm.dept_id"
               :data="deptOptions"
               clearable
-              :placeholder="t('views.user.selectDept')"
+              placeholder="请选择所属部门"
             />
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.user.posts')" prop="post_ids">
+        <el-form-item label="所属岗位" prop="post_ids">
           <el-select
             v-model="modalForm.post_ids"
             multiple
             clearable
             filterable
-            :placeholder="t('views.user.postsPlaceholder')"
+            placeholder="请选择岗位（可多选）"
             class="w-full"
           >
             <el-option
@@ -407,7 +407,7 @@
           </el-select>
         </el-form-item>
 
-        <el-form-item :label="t('views.user.roles')" prop="role_ids">
+        <el-form-item label="用户角色" prop="role_ids">
           <el-checkbox-group
             :model-value="modalForm.role_ids"
             class="flex flex-wrap gap-2"
@@ -423,22 +423,22 @@
           </el-checkbox-group>
         </el-form-item>
 
-        <el-form-item :label="t('views.user.expireAt')" prop="expire_at">
+        <el-form-item label="账号有效期" prop="expire_at">
           <el-date-picker
             v-model="modalForm.expire_at"
             type="datetime"
             clearable
             value-format="YYYY-MM-DDTHH:mm:ss[Z]"
-            :placeholder="t('views.user.expireAtPlaceholder')"
+            placeholder="留空表示永久有效"
             class="w-full!"
           />
         </el-form-item>
 
         <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
-          <el-form-item :label="t('views.user.status')" prop="status">
+          <el-form-item label="状态" prop="status">
             <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
           </el-form-item>
-          <el-form-item :label="t('views.user.isSuperuser')" prop="is_superuser">
+          <el-form-item label="超级用户" prop="is_superuser">
             <el-switch
               :model-value="modalForm.is_superuser"
               @change="(val) => (modalForm.is_superuser = Boolean(val))"
@@ -446,12 +446,12 @@
           </el-form-item>
         </div>
 
-        <el-form-item :label="t('views.user.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="2"
-            :placeholder="t('views.user.remarkPlaceholder')"
+            placeholder="请输入备注说明"
           />
         </el-form-item>
       </el-form>
@@ -460,7 +460,7 @@
     <!-- 重置密码输入弹窗（支持自定义或留空自动生成随机强密码） -->
     <CrudDialog
       v-model:visible="resetPwdInputVisible"
-      :title="t('views.user.resetPasswordDialogTitle', { username: resetPwdTarget?.username ?? '' })"
+      :title="`重置用户密码 — ${resetPwdTarget?.username ?? ''}`"
       :loading="resetPwdSubmitting"
       width="480px"
       @save="submitResetPassword"
@@ -472,15 +472,15 @@
         label-width="90px"
       >
         <p class="mb-4 text-caption text-fg-secondary">
-          {{ t('views.user.resetPasswordInputTip') }}
+          提示：若指定新密码，长度需在 6 到 128 个字符之间；留空将由系统自动生成随机强密码，重置后强制用户下次登录改密。
         </p>
-        <el-form-item :label="t('views.user.resetPasswordNewLabel')" prop="new_password">
+        <el-form-item label="新密码" prop="new_password">
           <el-input
             v-model="resetPwdForm.new_password"
             type="password"
             show-password
             clearable
-            :placeholder="t('views.user.resetPasswordInputPlaceholder')"
+            placeholder="留空则自动生成 12 位随机强密码"
           />
         </el-form-item>
       </el-form>
@@ -489,23 +489,23 @@
     <!-- 重置密码结果展示弹窗 -->
     <CrudDialog
       v-model:visible="resetPwdDialogVisible"
-      :title="t('views.user.resetPasswordSuccessTitle')"
+      title="密码已重置"
       width="460px"
     >
       <div class="space-y-3">
         <p class="text-body text-fg-secondary">
-          {{ t('views.user.resetPasswordSuccessTip', { username: resetPwdUsername }) }}
+          {{ `系统已为「${resetPwdUsername}」生成新的随机强密码，请妥善保存并告知用户（仅展示一次）：` }}
         </p>
         <div class="flex items-center gap-2">
           <el-input :model-value="resetPwdValue" readonly />
           <el-button type="primary" @click="copyResetPassword">
-            {{ t('common.copy') }}
+            复制
           </el-button>
         </div>
       </div>
       <template #footer>
         <el-button type="primary" @click="resetPwdDialogVisible = false">
-          {{ t('common.confirm') }}
+          确定
         </el-button>
       </template>
     </CrudDialog>
@@ -513,7 +513,7 @@
     <!-- 批量导入用户弹窗 -->
     <ImportDialog
       v-model:visible="importDialogVisible"
-      :title="t('views.user.importDialogTitle')"
+      title="批量导入用户"
       accept=".csv"
       template-filename="user_import_template.csv"
       :download-template="userApi.downloadImportTemplate"
@@ -527,7 +527,6 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { ElTree, FormInstance, FormRules } from 'element-plus'
 import type { TreeNodeData } from 'element-plus/es/components/tree/src/tree.type'
-import { useI18n } from 'vue-i18n'
 import { deptApi, roleApi } from '@/api'
 import { postApi, triggerBlobDownload, type PostItem } from '@/api/post'
 import { userApi, type UserWithPostsItem } from '@/api/user'
@@ -576,7 +575,6 @@ interface UserFormModel {
 
 const EMAIL_RE = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const userStore = useUserStore()
 
@@ -612,17 +610,17 @@ const extraParams = computed(() => ({
 }))
 
 const configurableColumns = computed(() => [
-  { key: 'username', label: t('views.user.username') },
-  { key: 'nickname', label: t('views.user.nickname') },
-  { key: 'email', label: t('views.user.email') },
-  { key: 'phone', label: t('views.user.phone') },
-  { key: 'sex', label: t('views.user.sex') },
-  { key: 'roles', label: t('views.user.roles') },
-  { key: 'posts', label: t('views.user.posts') },
-  { key: 'dept', label: t('views.user.dept') },
-  { key: 'is_superuser', label: t('views.user.isSuperuser') },
-  { key: 'last_login', label: t('views.user.lastLogin') },
-  { key: 'status', label: t('views.user.status') },
+  { key: 'username', label: '用户名称' },
+  { key: 'nickname', label: '用户昵称' },
+  { key: 'email', label: '邮箱' },
+  { key: 'phone', label: '手机号' },
+  { key: 'sex', label: '性别' },
+  { key: 'roles', label: '用户角色' },
+  { key: 'posts', label: '所属岗位' },
+  { key: 'dept', label: '所属部门' },
+  { key: 'is_superuser', label: '超级用户' },
+  { key: 'last_login', label: '上次登录' },
+  { key: 'status', label: '状态' },
 ])
 
 const {
@@ -637,7 +635,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<UserFormModel, UserFormModel, UserFormModel, { user_id: number }>({
-  name: () => t('views.user.entityName'),
+  name: () => '用户',
   initForm: () => ({
     username: '',
     nickname: '',
@@ -694,28 +692,28 @@ const {
 })
 
 const formRules = computed<FormRules>(() => ({
-  username: [{ required: true, message: t('views.user.usernameRequired'), trigger: 'blur' }],
+  username: [{ required: true, message: '请输入用户名称', trigger: 'blur' }],
   email: [
-    { required: true, message: t('views.user.emailRequired'), trigger: 'blur' },
+    { required: true, message: '请输入邮箱地址', trigger: 'blur' },
     {
       trigger: 'blur',
       validator: (_rule, value: string, callback) => {
         if (!EMAIL_RE.test(value)) {
-          callback(new Error(t('views.user.emailInvalid')))
+          callback(new Error('邮箱格式不正确'))
           return
         }
         callback()
       },
     },
   ],
-  password: [{ required: true, message: t('views.user.passwordRequired'), trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
   confirmPassword: [
-    { required: true, message: t('views.user.confirmPasswordRequired'), trigger: 'blur' },
+    { required: true, message: '请再次输入密码', trigger: 'blur' },
     {
       trigger: ['blur', 'change'],
       validator: (_rule, value: string, callback) => {
         if (value !== modalForm.value.password) {
-          callback(new Error(t('views.user.passwordMismatch')))
+          callback(new Error('两次输入的密码不一致'))
           return
         }
         callback()
@@ -726,7 +724,7 @@ const formRules = computed<FormRules>(() => ({
     {
       type: 'array',
       required: true,
-      message: t('views.user.rolesRequired'),
+      message: '请至少选择一个角色',
       trigger: 'change',
     },
   ],
@@ -739,7 +737,7 @@ const resetPwdFormRules = computed<FormRules>(() => ({
       validator: (_rule, value: string, callback) => {
         const trimmed = value.trim()
         if (trimmed && (trimmed.length < 6 || trimmed.length > 128)) {
-          callback(new Error(t('views.user.resetPasswordLengthError')))
+          callback(new Error('密码长度需在 6 到 128 个字符之间'))
           return
         }
         callback()
@@ -781,21 +779,21 @@ async function handleBatchStatus(status: 0 | 1): Promise<void> {
   const userIds = selectedUsers.value.map((u) => u.id)
   if (userIds.length === 0) return
   if (userStore.userId && userIds.includes(userStore.userId)) {
-    feedback.message.error(t('views.user.batchSelfError'))
+    feedback.message.error('批量操作不能包含当前登录用户')
     return
   }
 
   const confirmMsg =
     status === 0
-      ? t('views.user.batchEnableConfirm', { count: userIds.length })
-      : t('views.user.batchDisableConfirm', { count: userIds.length })
+      ? `确定批量启用选中的 ${userIds.length} 个用户吗？`
+      : `确定批量停用选中的 ${userIds.length} 个用户吗？`
   await feedback.confirm(confirmMsg)
 
   batchLoading.value = true
   try {
     const res = await userApi.batchStatus({ user_ids: userIds, status })
     feedback.message.success(
-      res.msg || t('views.user.batchStatusSuccess', { count: res.data.updated_count }),
+      res.msg || `批量状态更新成功（共 ${res.data.updated_count} 条）`,
     )
     await tableRef.value?.reload()
   } finally {
@@ -807,17 +805,17 @@ async function handleBatchDelete(): Promise<void> {
   const userIds = selectedUsers.value.map((u) => u.id)
   if (userIds.length === 0) return
   if (userStore.userId && userIds.includes(userStore.userId)) {
-    feedback.message.error(t('views.user.batchSelfError'))
+    feedback.message.error('批量操作不能包含当前登录用户')
     return
   }
 
-  await feedback.confirm(t('views.user.batchDeleteConfirm', { count: userIds.length }))
+  await feedback.confirm(`确定批量删除选中的 ${userIds.length} 个用户吗？此操作不可恢复。`)
 
   batchLoading.value = true
   try {
     const res = await userApi.batchDelete({ user_ids: userIds })
     feedback.message.success(
-      res.msg || t('views.user.batchDeleteSuccess', { count: res.data.deleted_count }),
+      res.msg || `批量删除成功（共 ${res.data.deleted_count} 条）`,
     )
     await tableRef.value?.handleSearch()
   } finally {
@@ -833,9 +831,9 @@ async function handleExportUsers(): Promise<void> {
       dept_id: selectedDeptId.value,
     })
     triggerBlobDownload(blob, 'users.csv')
-    feedback.message.success(t('views.user.exportSuccess'))
+    feedback.message.success('用户列表导出成功')
   } catch (err) {
-    const message = err instanceof Error ? err.message : t('views.user.exportFailed')
+    const message = err instanceof Error ? err.message : '用户列表导出失败'
     feedback.message.error(message)
   } finally {
     exporting.value = false
@@ -844,7 +842,7 @@ async function handleExportUsers(): Promise<void> {
 
 async function handleToggleStatus(row: UserWithPostsItem): Promise<void> {
   if (userStore.userId === row.id) {
-    feedback.message.error(t('views.user.disableSelfError'))
+    feedback.message.error('当前登录用户不可停用自己')
     return
   }
 
@@ -858,7 +856,7 @@ async function handleToggleStatus(row: UserWithPostsItem): Promise<void> {
       status: nextStatus,
     })
     feedback.message.success(
-      res.msg || (nextStatus === 0 ? t('views.user.enableUserSuccess') : t('views.user.disableUserSuccess')),
+      res.msg || (nextStatus === 0 ? '已启用该用户' : '已停用该用户'),
     )
     await tableRef.value?.reload()
   } catch {
@@ -906,7 +904,7 @@ async function submitResetPassword(): Promise<void> {
 async function copyResetPassword(): Promise<void> {
   if (!resetPwdValue.value) return
   await navigator.clipboard.writeText(resetPwdValue.value)
-  feedback.message.success(t('common.copySuccess'))
+  feedback.message.success('复制成功')
 }
 
 function filterDeptNode(value: string, data: TreeNodeData): boolean {

@@ -19,16 +19,16 @@
             size="xl"
             class="text-primary"
           />
-          <p class="text-body text-fg-secondary">{{ t('components.upload.dragOrClick') }}</p>
+          <p class="text-body text-fg-secondary">将文件拖拽到此处，或点击上传</p>
           <p class="text-caption text-fg-muted">
-            {{ t('components.upload.fileLimitTip', { size: maxSizeMb }) }}
+            {{ `单文件不超过 ${maxSizeMb} MB` }}
           </p>
         </div>
       </template>
       <template v-else>
         <el-button type="primary" :loading="uploading" :disabled="disabled">
           <AppIcon icon="material-symbols:upload-file-outline" size="sm" class="mr-1.5" />
-          {{ t('components.upload.clickToUpload') }}
+          点击上传
         </el-button>
       </template>
     </el-upload>
@@ -38,7 +38,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { UploadFile, UploadFiles, UploadRawFile, UploadRequestOptions, UploadUserFile } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import { http } from '@/api/request'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import type { ApiResponse } from '@/types/api'
@@ -75,14 +74,13 @@ const emit = defineEmits<{
   removed: []
 }>()
 
-const { t } = useI18n()
 const uploading = ref(false)
 const fileList = ref<UploadUserFile[]>([])
 
 function handleBeforeUpload(rawFile: UploadRawFile): boolean {
   const maxBytes = props.maxSizeMb * 1024 * 1024
   if (rawFile.size > maxBytes) {
-    feedback.message.error(t('components.upload.sizeExceeded', { size: props.maxSizeMb }))
+    feedback.message.error(`文件大小不能超过 ${props.maxSizeMb} MB`)
     return false
   }
   return true
@@ -107,7 +105,7 @@ async function handleCustomUpload(options: UploadRequestOptions): Promise<void> 
     const record = res.data
     modelValue.value = props.valueMode === 'id' ? record.id : record.url
     emit('uploaded', record)
-    feedback.message.success(res.msg || t('components.upload.uploadSuccess'))
+    feedback.message.success(res.msg || '上传成功')
     options.onSuccess(res)
   } catch (err) {
     options.onError(err as never)

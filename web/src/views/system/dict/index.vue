@@ -1,5 +1,5 @@
 <template>
-  <PageContainer :title="t('views.dict.title')">
+  <PageContainer title="数据字典">
     <template #action>
       <el-button
         v-permission="'system:dict:create'"
@@ -7,7 +7,7 @@
         @click="handleAdd()"
       >
         <AppIcon icon="material-symbols:add" size="sm" class="mr-1.5" />
-        {{ t('views.dict.createType') }}
+        新增字典
       </el-button>
       <el-button
         v-permission="'system:dict:refresh'"
@@ -17,7 +17,7 @@
         @click="handleRefreshCache"
       >
         <AppIcon icon="material-symbols:refresh" size="sm" class="mr-1.5" />
-        {{ t('views.dict.refreshCache') }}
+        刷新缓存
       </el-button>
       <el-button
         v-permission="'system:dict:export'"
@@ -26,7 +26,7 @@
         @click="handleExportCsv"
       >
         <AppIcon icon="material-symbols:download" size="sm" class="mr-1.5" />
-        {{ t('views.dict.exportCsv') }}
+        导出 CSV
       </el-button>
     </template>
 
@@ -40,55 +40,55 @@
           v-model="queryItems.keyword"
           clearable
           class="w-56!"
-          :placeholder="t('views.dict.keywordPlaceholder')"
+          placeholder="搜索字典名称或编码"
         />
         <DictSelect
           v-model="queryItems.status"
           dict-type="common_status"
           value-type="number"
           class="w-36!"
-          :placeholder="t('views.dict.statusPlaceholder')"
+          placeholder="筛选状态"
         />
       </template>
 
-      <el-table-column :label="t('views.dict.name')" min-width="170" show-overflow-tooltip>
+      <el-table-column label="字典名称" min-width="170" show-overflow-tooltip>
         <template #default="{ row }">
           <div class="inline-flex items-center gap-1.5">
             <span>{{ row.name }}</span>
             <el-tag v-if="row.is_builtin" type="info" size="small">
-              {{ t('views.dict.builtinTag') }}
+              内置
             </el-tag>
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="type" :label="t('views.dict.type')" min-width="170" show-overflow-tooltip>
+      <el-table-column prop="type" label="字典编码" min-width="170" show-overflow-tooltip>
         <template #default="{ row }">
           <code class="rounded bg-subtle px-1.5 py-0.5 text-caption text-primary">{{ row.type }}</code>
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.dict.status')" width="95" align="center">
+      <el-table-column label="状态" width="95" align="center">
         <template #default="{ row }">
           <DictTag dict-type="common_status" :value="row.status" />
         </template>
       </el-table-column>
-      <el-table-column prop="remark" :label="t('views.dict.remark')" min-width="200" show-overflow-tooltip>
+      <el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.remark || '-' }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('views.dict.createdAt')" width="175" align="center">
+      <el-table-column label="创建时间" width="175" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.created_at) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="230" align="center" fixed="right">
+      <el-table-column label="操作" width="230" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             type="primary"
             link
             @click="openDataDrawer(row as DictTypeItem)"
           >
-            {{ t('views.dict.dictDataBtn') }}
+            字典数据
           </el-button>
           <el-button
             v-if="hasPerm('system:dict:update')"
@@ -96,24 +96,24 @@
             link
             @click="handleOpenEdit(row as DictTypeItem)"
           >
-            {{ t('common.edit') }}
+            编辑
           </el-button>
           <template v-if="hasPerm('system:dict:delete')">
-            <el-tooltip v-if="row.is_builtin" :content="t('views.dict.builtinTypeTip')" placement="top">
+            <el-tooltip v-if="row.is_builtin" content="内置字典编码不可修改且禁止删除" placement="top">
               <span>
                 <el-button type="danger" link disabled>
-                  {{ t('common.delete') }}
+                  删除
                 </el-button>
               </span>
             </el-tooltip>
             <el-popconfirm
               v-else
-              :title="t('common.deleteConfirm')"
+              title="确定删除该记录吗？"
               @confirm="handleDelete({ id: row.id })"
             >
               <template #reference>
                 <el-button type="danger" link>
-                  {{ t('common.delete') }}
+                  删除
                 </el-button>
               </template>
             </el-popconfirm>
@@ -134,26 +134,26 @@
         :rules="formRules"
         label-width="100px"
       >
-        <el-form-item :label="t('views.dict.name')" prop="name">
-          <el-input v-model="modalForm.name" clearable :placeholder="t('views.dict.namePlaceholder')" />
+        <el-form-item label="字典名称" prop="name">
+          <el-input v-model="modalForm.name" clearable placeholder="请输入字典名称" />
         </el-form-item>
-        <el-form-item :label="t('views.dict.type')" prop="type">
+        <el-form-item label="字典编码" prop="type">
           <el-input
             v-model="modalForm.type"
             clearable
             :disabled="modalAction === 'edit' && modalForm.is_builtin"
-            :placeholder="t('views.dict.typePlaceholder')"
+            placeholder="请输入字典编码，如 common_status"
           />
         </el-form-item>
-        <el-form-item :label="t('views.dict.status')" prop="status">
+        <el-form-item label="状态" prop="status">
           <DictRadio v-model="modalForm.status" dict-type="common_status" value-type="number" />
         </el-form-item>
-        <el-form-item :label="t('views.dict.remark')" prop="remark">
+        <el-form-item label="备注" prop="remark">
           <el-input
             v-model="modalForm.remark"
             type="textarea"
             :rows="3"
-            :placeholder="t('views.dict.remarkPlaceholder')"
+            placeholder="请输入备注说明"
           />
         </el-form-item>
       </el-form>
@@ -166,7 +166,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { FormRules } from 'element-plus'
-import { useI18n } from 'vue-i18n'
 import {
   dictApi,
   type DictTypeCreatePayload,
@@ -201,7 +200,6 @@ interface DictTypeFormModel {
   remark: string
 }
 
-const { t } = useI18n()
 const { hasPerm } = usePermission()
 const dictStore = useDictStore()
 
@@ -240,7 +238,7 @@ const {
   handleSave,
   handleDelete,
 } = useCrud<DictTypeFormModel, DictTypeFormModel, DictTypeFormModel, { id: number }>({
-  name: () => t('views.dict.entityName'),
+  name: () => '字典类型',
   initForm: () => ({
     name: '',
     type: '',
@@ -258,8 +256,8 @@ const {
 })
 
 const formRules = computed<FormRules>(() => ({
-  name: [{ required: true, message: t('views.dict.nameRequired'), trigger: 'blur' }],
-  type: [{ required: true, message: t('views.dict.typeRequired'), trigger: 'blur' }],
+  name: [{ required: true, message: '请输入字典名称', trigger: 'blur' }],
+  type: [{ required: true, message: '请输入字典编码', trigger: 'blur' }],
 }))
 
 function handleOpenEdit(row: DictTypeItem): void {
@@ -279,12 +277,12 @@ function openDataDrawer(row: DictTypeItem): void {
 }
 
 async function handleRefreshCache(): Promise<void> {
-  await feedback.confirm(t('views.dict.refreshConfirm'))
+  await feedback.confirm('确定刷新数据字典全量缓存吗？')
   refreshing.value = true
   try {
     const res = await dictApi.refreshCache()
     await dictStore.loadAllDicts(true)
-    feedback.message.success(res.msg || t('views.dict.refreshSuccess'))
+    feedback.message.success(res.msg || '字典缓存刷新成功')
   } finally {
     refreshing.value = false
   }
@@ -298,7 +296,7 @@ async function handleExportCsv(): Promise<void> {
       status: queryItems.value.status,
     })
     triggerBlobDownload(blob, 'dict_types.csv')
-    feedback.message.success(t('views.dict.exportSuccess'))
+    feedback.message.success('字典类型导出成功')
   } finally {
     exporting.value = false
   }
