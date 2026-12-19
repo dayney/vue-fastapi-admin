@@ -15,7 +15,7 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core import database
-from app.core.ctx import CTX_CLIENT_IP, CTX_TRACE_ID, CTX_USER_AGENT, CTX_USER_ID
+from app.core.ctx import CTX_AGENT_META, CTX_CLIENT_IP, CTX_TRACE_ID, CTX_USER_AGENT, CTX_USER_ID
 from app.core.dependency import AuthControl
 from app.log import logger
 from app.models.admin import AuditLog
@@ -23,7 +23,24 @@ from app.models.admin import AuditLog
 from .bgtask import BgTasks
 
 # 审计日志入库前需要脱敏的敏感字段集合
-SENSITIVE_FIELDS = frozenset({"password", "old_password", "new_password"})
+# ⚠️ [Bug Fix] 原集合仅含 password 类字段，导致创建/测试 AI 模型时 api_key 明文落入 auditlog.request_args。
+# 原因：SENSITIVE_FIELDS 未覆盖 API 密钥与令牌字段。
+# 修复：扩展 SENSITIVE_FIELDS 覆盖 api_key / api_key_encrypted / secret / token / private_key 等敏感键。
+SENSITIVE_FIELDS = frozenset(
+    {
+        "password",
+        "old_password",
+        "new_password",
+        "password_hash",
+        "api_key",
+        "api_key_encrypted",
+        "secret",
+        "token",
+        "access_token",
+        "refresh_token",
+        "private_key",
+    }
+)
 
 # 追踪正在后台异步落库的审计日志任务，避免被 GC 回收及便于优雅停机等待
 _pending_audit_tasks: set[asyncio.Task[Any]] = set()
@@ -106,6 +123,9 @@ class RequestContextMiddleware:
         ip_token = CTX_CLIENT_IP.set(client_ip)
         ua_token = CTX_USER_AGENT.set(user_agent)
         user_token = CTX_USER_ID.set(0)
+        # 仅信任进程内 ASGI scope["state"] 注入的 AI 溯源元数据，绝不解析外部可伪造的 HTTP Header
+        raw_agent_meta = state.get("_agent_internal_meta")
+        agent_meta_token = CTX_AGENT_META.set(dict(raw_agent_meta) if isinstance(raw_agent_meta, dict) else None)
 
         async def send_with_request_id(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -116,6 +136,7 @@ class RequestContextMiddleware:
         try:
             await self.app(scope, receive, send_with_request_id)
         finally:
+            CTX_AGENT_META.reset(agent_meta_token)
             CTX_USER_ID.reset(user_token)
             CTX_USER_AGENT.reset(ua_token)
             CTX_CLIENT_IP.reset(ip_token)
@@ -220,6 +241,12 @@ class HttpAuditLogMiddleware(BaseHTTPMiddleware):
         # 修复：在读取 body / body_iterator 前检查 Content-Disposition 与 Content-Type，附件或非 JSON/文本响应直接跳过。
         content_disposition = response.headers.get("content-disposition", "").lower()
         content_type = response.headers.get("content-type", "").lower()
+        # ⚠️ [Bug Fix] 原逻辑将所有 text/* 视为普通文本响应并全量消费 body_iterator 入库，
+        # 导致 SSE (text/event-stream) 流式接口被中间件彻底阻塞直至流结束才返回。
+        # 原因：text/event-stream 同样以 text/ 开头，命中了 is_text_or_json 分支。
+        # 修复：在读取 body_iterator 前显式跳过 text/event-stream 流式响应。
+        if "text/event-stream" in content_type:
+            return {"code": 0, "msg": "Streaming response skipped (text/event-stream)", "data": None}
         is_text_or_json = (
             "application/json" in content_type or "+json" in content_type or content_type.startswith("text/")
         )

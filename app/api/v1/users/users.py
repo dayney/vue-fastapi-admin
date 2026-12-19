@@ -96,18 +96,33 @@ async def list_user(
 @router.get("/get", summary="查看用户")
 async def get_user(
     user_id: int = Query(..., description="用户ID"),
+    current_user: User = DependAuth,
     session: AsyncSession = Depends(get_session),
 ):
+    # ⚠️ [Bug Fix] 原逻辑未执行数据权限范围校验与敏感字段脱敏，存在按 ID 遍历越权读取跨部门用户明文风险。
+    # 原因：仅依赖路由级 DependPermission，未复用 list_user 中的 build_data_scope_filter 与 has_sensitive_view_perm。
+    # 修复：先确认目标用户存在，再校验数据权限（越权返回 403），并按敏感权限决定是否对 phone/email 脱敏。
     user_obj = await user_controller.get(
         session,
         id=user_id,
         options=(selectinload(User.roles), selectinload(User.posts)),
     )
+    scope_clauses = await build_data_scope_filter(session, current_user, dept_col=User.dept_id, user_col=User.id)
+    if scope_clauses:
+        allowed_id = await session.scalar(
+            select(User.id).where(User.id == user_id, User.deleted_at.is_(None), *scope_clauses).limit(1)
+        )
+        if allowed_id is None:
+            raise HTTPException(status_code=403, detail="无权查看该用户数据")
+
     user_dict = orm_to_dict(user_obj, exclude_fields=["password"], m2m_fields=["roles", "posts"])
     user_dict["roles"] = [r for r in user_dict["roles"] if r.get("deleted_at") is None]
     user_dict["posts"] = [p for p in user_dict["posts"] if p.get("deleted_at") is None]
     user_dict["role_ids"] = [r["id"] for r in user_dict["roles"]]
     user_dict["post_ids"] = [p["id"] for p in user_dict["posts"]]
+    if not await has_sensitive_view_perm(session, current_user):
+        user_dict["phone"] = mask_phone(user_dict.get("phone"))
+        user_dict["email"] = mask_email(user_dict.get("email"))
     return Success(data=user_dict)
 
 

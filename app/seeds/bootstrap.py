@@ -528,6 +528,37 @@ _BUILTIN_CONFIG_SPECS: tuple[dict[str, Any], ...] = (
         "is_builtin": True,
         "is_public": False,
     },
+    # AI Agent 助手护栏与计费参数
+    {
+        "category": "ai",
+        "type": "builtin",
+        "name": "AI对话每分钟限流次数",
+        "config_key": "ai.rate_limit_per_minute",
+        "value": "20",
+        "value_type": ConfigValueType.NUMBER.value,
+        "is_builtin": True,
+        "is_public": False,
+    },
+    {
+        "category": "ai",
+        "type": "builtin",
+        "name": "AI对话单用户每日最大轮次",
+        "config_key": "ai.daily_turn_limit",
+        "value": "100",
+        "value_type": ConfigValueType.NUMBER.value,
+        "is_builtin": True,
+        "is_public": False,
+    },
+    {
+        "category": "ai",
+        "type": "builtin",
+        "name": "AI费用美元折人民币参考汇率",
+        "config_key": "ai.usd_to_cny_rate",
+        "value": "7.20",
+        "value_type": ConfigValueType.NUMBER.value,
+        "is_builtin": True,
+        "is_public": False,
+    },
 )
 
 _BUILTIN_TEMPLATE_SPECS: tuple[dict[str, Any], ...] = (

@@ -189,7 +189,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import type { FormRules } from 'element-plus'
 import { useI18n } from 'vue-i18n'
@@ -205,6 +205,7 @@ import { useCrud } from '@/composables/useCrud'
 import { usePermission } from '@/composables/usePermission'
 import type { CrudTableExpose } from '@/types/crud'
 import type { RoleItem, RoleQuery } from '@/types/system'
+import { onDomainMutated } from '@/utils/eventBus'
 import { formatDateTime } from '@/utils/format'
 
 defineOptions({ name: '角色管理' })
@@ -293,7 +294,17 @@ const formRules = computed<FormRules>(() => ({
   name: [{ required: true, message: t('views.role.roleNameRequired'), trigger: 'blur' }],
 }))
 
+let unsubscribeRoleMutated: (() => void) | null = null
+
 onMounted(() => {
+  unsubscribeRoleMutated = onDomainMutated('role', () => {
+    void tableRef.value?.reload()
+  })
   void tableRef.value?.handleSearch()
+})
+
+onUnmounted(() => {
+  unsubscribeRoleMutated?.()
+  unsubscribeRoleMutated = null
 })
 </script>

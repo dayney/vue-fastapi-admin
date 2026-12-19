@@ -11,6 +11,12 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AgentApprovalCard: typeof import('./../components/agent/AgentApprovalCard.vue')['default']
+    AgentArtifactCard: typeof import('./../components/agent/AgentArtifactCard.vue')['default']
+    AgentComposer: typeof import('./../components/agent/AgentComposer.vue')['default']
+    AgentMessageList: typeof import('./../components/agent/AgentMessageList.vue')['default']
+    AgentSidebar: typeof import('./../components/agent/AgentSidebar.vue')['default']
+    AgentWorkspaceShell: typeof import('./../components/agent/AgentWorkspaceShell.vue')['default']
     AppIcon: typeof import('./../components/icon/AppIcon.vue')['default']
     AppTreeSelect: typeof import('./../components/form/AppTreeSelect.vue')['default']
     CrudDialog: typeof import('./../components/crud/CrudDialog.vue')['default']

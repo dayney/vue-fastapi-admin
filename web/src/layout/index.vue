@@ -59,6 +59,9 @@
     <!-- 全局菜单搜索弹层 (Ctrl+K / Cmd+K) -->
     <GlobalSearch v-model:visible="appStore.globalSearchVisible" />
 
+    <!-- 全局单实例三态 AI 助手工作台 -->
+    <AgentWorkspaceShell />
+
     <!-- 重要未读公告弹窗 -->
     <el-dialog
       v-model="noticeDialogVisible"
@@ -109,6 +112,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { breakpointsTailwind, useBreakpoints } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { authApi, type LatestUnreadNotice } from '@/api/auth'
+import AgentWorkspaceShell from '@/components/agent/AgentWorkspaceShell.vue'
 import GlobalSearch from '@/components/common/GlobalSearch.vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
 import { useVersionCheck } from '@/composables/useVersionCheck'

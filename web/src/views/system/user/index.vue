@@ -524,7 +524,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import type { ElTree, FormInstance, FormRules } from 'element-plus'
 import type { TreeNodeData } from 'element-plus/es/components/tree/src/tree.type'
 import { useI18n } from 'vue-i18n'
@@ -550,6 +550,7 @@ import type {
   UserQuery,
 } from '@/types/system'
 import { feedback } from '@/utils/feedback'
+import { onDomainMutated } from '@/utils/eventBus'
 import { formatDateTime } from '@/utils/format'
 
 defineOptions({ name: '用户管理' })
@@ -935,7 +936,12 @@ watch(deptFilterText, (val) => {
   deptTreeRef.value?.filter(val)
 })
 
+let unsubscribeUserMutated: (() => void) | null = null
+
 onMounted(async () => {
+  unsubscribeUserMutated = onDomainMutated('user', () => {
+    void tableRef.value?.reload()
+  })
   void tableRef.value?.handleSearch()
   const [rolesRes, postsRes, deptsRes] = await Promise.all([
     roleApi.getList({ page: 1, page_size: 9999 }),
@@ -945,5 +951,10 @@ onMounted(async () => {
   roleOptions.value = rolesRes.data
   postOptions.value = postsRes.data
   deptOptions.value = deptsRes.data
+})
+
+onUnmounted(() => {
+  unsubscribeUserMutated?.()
+  unsubscribeUserMutated = null
 })
 </script>

@@ -1,3 +1,4 @@
+from .ai_model import ai_model_controller as ai_model_controller
 from .api import api_controller as api_controller
 from .backup import backup_controller as backup_controller
 from .config import config_controller as config_controller

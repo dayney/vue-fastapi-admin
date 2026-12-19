@@ -21,7 +21,24 @@ from app.models.enums import ErrorProcessStatus
 from app.models.log import ErrorLog
 
 _pending_error_tasks: set[asyncio.Task[Any]] = set()
-_SENSITIVE_KEYS = frozenset({"password", "old_password", "new_password"})
+# ⚠️ [Bug Fix] 原集合仅含 password 类字段，未与中间件 SENSITIVE_FIELDS 对齐，异常日志可能记录 api_key / token 明文。
+# 原因：历史仅针对登录/改密场景维护了最小脱敏集合。
+# 修复：扩展 _SENSITIVE_KEYS 覆盖 api_key / api_key_encrypted / secret / token / private_key 等敏感键。
+_SENSITIVE_KEYS = frozenset(
+    {
+        "password",
+        "old_password",
+        "new_password",
+        "password_hash",
+        "api_key",
+        "api_key_encrypted",
+        "secret",
+        "token",
+        "access_token",
+        "refresh_token",
+        "private_key",
+    }
+)
 
 
 async def flush_pending_error_logs() -> None:

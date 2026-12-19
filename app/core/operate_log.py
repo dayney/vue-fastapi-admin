@@ -4,7 +4,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ctx import CTX_CLIENT_IP, CTX_TRACE_ID, CTX_USER_AGENT, CTX_USER_ID
+from app.core.ctx import CTX_AGENT_META, CTX_CLIENT_IP, CTX_TRACE_ID, CTX_USER_AGENT, CTX_USER_ID
 from app.models.admin import User
 from app.models.enums import OperateType
 from app.models.log import OperateLog
@@ -61,6 +61,13 @@ async def record_operate_log(
         else:
             effective_username = ""
 
+    agent_meta = CTX_AGENT_META.get()
+    effective_action = action
+    effective_extra = extra
+    if agent_meta:
+        effective_action = action if action.startswith("[AI助手]") else f"[AI助手] {action}"
+        effective_extra = {**(extra or {}), "ai_agent": dict(agent_meta)}
+
     sub_type_val = sub_type.value if isinstance(sub_type, OperateType) else int(sub_type)
     log_obj = OperateLog(
         trace_id=CTX_TRACE_ID.get()[:64],
@@ -69,9 +76,9 @@ async def record_operate_log(
         type=type[:64],
         sub_type=sub_type_val,
         biz_id=str(biz_id)[:64] if biz_id is not None else None,
-        action=action[:500],
+        action=effective_action[:500],
         success=success,
-        extra=extra,
+        extra=effective_extra,
         request_method=request_method[:10],
         request_url=request_url[:500],
         user_ip=CTX_CLIENT_IP.get()[:64],

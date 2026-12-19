@@ -1,5 +1,6 @@
 # 新增model需要在这里导入，供 Alembic 自动识别全量元数据
 from .admin import *
+from .agent import *
 from .config import *
 from .dict import *
 from .enums import *

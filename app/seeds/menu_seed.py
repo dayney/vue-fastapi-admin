@@ -204,6 +204,24 @@ SYSTEM_PAGES: tuple[PageSeedSpec, ...] = (
         component="/system/errorlog",
         component_name="SystemErrorLog",
     ),
+    PageSeedSpec(
+        key="ai-model",
+        name="AI模型管理",
+        path="ai-model",
+        sort=20,
+        icon="carbon:machine-learning-model",
+        component="/system/ai-model",
+        component_name="SystemAiModel",
+    ),
+    PageSeedSpec(
+        key="ai-analytics",
+        name="AI用量统计",
+        path="ai-analytics",
+        sort=21,
+        icon="carbon:analytics",
+        component="/system/ai-analytics",
+        component_name="SystemAiAnalytics",
+    ),
 )
 
 # 各系统页面下的默认 button 与 tab 控件定义
@@ -285,6 +303,15 @@ DEFAULT_PAGE_CONTROLS: tuple[ControlSeedSpec, ...] = (
     # 异常日志
     ControlSeedSpec("errorlog", MenuType.BUTTON, "处理异常日志", "system:errorlog:process", 1),
     ControlSeedSpec("errorlog", MenuType.BUTTON, "导出异常日志", "system:errorlog:export", 2),
+    # AI 模型管理
+    ControlSeedSpec("ai-model", MenuType.BUTTON, "查看AI模型", "system:ai_model:list", 1),
+    ControlSeedSpec("ai-model", MenuType.BUTTON, "新增AI模型", "system:ai_model:create", 2),
+    ControlSeedSpec("ai-model", MenuType.BUTTON, "编辑AI模型", "system:ai_model:update", 3),
+    ControlSeedSpec("ai-model", MenuType.BUTTON, "删除AI模型", "system:ai_model:delete", 4),
+    ControlSeedSpec("ai-model", MenuType.BUTTON, "测试AI模型连通性", "system:ai_model:test", 5),
+    # AI 用量统计
+    ControlSeedSpec("ai-analytics", MenuType.BUTTON, "查看AI用量统计", "system:ai_analytics:view", 1),
+    ControlSeedSpec("ai-analytics", MenuType.BUTTON, "导出AI用量统计", "system:ai_analytics:export", 2),
 )
 
 

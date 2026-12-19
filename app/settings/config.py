@@ -44,5 +44,12 @@ class Settings(BaseSettings):
 
     DATETIME_FORMAT: str = "%Y-%m-%d %H:%M:%S"
 
+    # AI Agent 助手配置
+    AI_ENCRYPTION_KEY: str = ""
+    AI_PROXY_URL: str = ""
+    AI_MAX_CONCURRENCY: int = 8
+    AI_APPROVAL_EXPIRE_MINUTES: int = 15
+    AI_TEMP_DIR: str = "data/agent_temp"
+
 
 settings = Settings()

@@ -171,6 +171,10 @@ const MENU_TITLE_KEY_MAP: Record<string, string> = {
   auditlog: 'routes.auditlog',
   '/system/errorlog': 'routes.errorlog',
   errorlog: 'routes.errorlog',
+  '/system/ai-model': 'routes.aiModel',
+  'ai-model': 'routes.aiModel',
+  '/system/ai-analytics': 'routes.aiAnalytics',
+  'ai-analytics': 'routes.aiAnalytics',
   '/top-menu': 'routes.topMenu',
 }
 

@@ -1,7 +1,8 @@
 from fastapi import APIRouter
 
-from app.core.dependency import DependPermission
+from app.core.dependency import DependAuth, DependPermission
 
+from .agent import agent_router, ai_analytics_router, ai_model_router
 from .apis import apis_router
 from .auditlog import auditlog_router
 from .backups import backups_router
@@ -48,3 +49,6 @@ v1_router.include_router(operatelog_router, prefix="/operatelog", dependencies=[
 v1_router.include_router(errorlog_router, prefix="/errorlog", dependencies=[DependPermission])
 v1_router.include_router(auditlog_router, prefix="/auditlog", dependencies=[DependPermission])
 v1_router.include_router(monitor_router, prefix="/monitor", dependencies=[DependPermission])
+v1_router.include_router(ai_model_router, prefix="/ai-model", dependencies=[DependPermission])
+v1_router.include_router(ai_analytics_router, prefix="/ai-analytics", dependencies=[DependPermission])
+v1_router.include_router(agent_router, prefix="/agent", dependencies=[DependAuth])
