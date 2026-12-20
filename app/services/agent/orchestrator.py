@@ -2,9 +2,10 @@ import asyncio
 import json
 import uuid
 import weakref
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import ValidationError
@@ -13,14 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.controllers.config import get_config_value
 from app.core import database
+from app.core.ctx import CTX_TRACE_ID
+from app.core.operate_log import record_operate_log
 from app.core.rate_limit import rate_limiter
 from app.log import logger
-from app.models.admin import User
+from app.models.admin import Dept, Role, User
 from app.models.agent import AIActionApproval, AIConversation, AIMessage, AIModelConfig
-from app.models.enums import CommonStatus
+from app.models.enums import CommonStatus, DataScope, OperateType, UserSex
+from app.models.post import Post
 from app.schemas.agent import (
     AgentApprovalConfirmIn,
     AgentApprovalConfirmOut,
+    AgentApprovalDisplayItem,
     AgentApprovalOut,
     AgentApprovalStatus,
     AgentChatStreamIn,
@@ -274,28 +279,503 @@ def _strip_sensitive_fields_in_place(data: dict[str, Any] | None) -> dict[str, A
     return cleaned
 
 
-def serialize_approval_for_client(approval: AIActionApproval) -> AgentApprovalOut:
-    """序列化审批单供前端展示（强制脱敏请求体与结果快照中的敏感字段）。"""
+_USER_SEX_LABELS: dict[int, str] = {
+    UserSex.UNKNOWN.value: "未知",
+    UserSex.MALE.value: "男",
+    UserSex.FEMALE.value: "女",
+}
+
+_COMMON_STATUS_LABELS: dict[int, str] = {
+    CommonStatus.NORMAL.value: "启用",
+    CommonStatus.DISABLED.value: "停用",
+}
+
+_DATA_SCOPE_LABELS: dict[int, str] = {
+    DataScope.ALL.value: "全部数据",
+    DataScope.CUSTOM.value: "自定义部门",
+    DataScope.DEPT.value: "本部门",
+    DataScope.DEPT_AND_CHILD.value: "本部门及以下",
+    DataScope.SELF.value: "仅本人",
+}
+
+_FIELD_LABELS: dict[str, str] = {
+    "username": "登录账号",
+    "alias": "真实姓名",
+    "nickname": "昵称",
+    "email": "电子邮箱",
+    "phone": "手机号",
+    "sex": "性别",
+    "status": "账号状态",
+    "password": "登录密码",
+    "new_password": "新密码",
+    "dept_id": "所属部门",
+    "role_ids": "分配角色",
+    "post_ids": "所属岗位",
+    "user_id": "目标用户",
+    "user_ids": "目标用户",
+    "role_id": "目标角色",
+    "name": "名称",
+    "code": "编码",
+    "desc": "描述",
+    "sort": "排序",
+    "data_scope": "数据权限范围",
+    "data_scope_dept_ids": "数据权限部门",
+    "menu_ids": "菜单与按钮权限",
+    "api_infos": "接口权限",
+    "remark": "备注",
+    "title": "标题",
+    "key": "配置键",
+    "value": "配置值",
+    "content": "内容",
+    "type": "类型",
+    "enabled": "是否启用",
+    "cron": "执行周期",
+    "normalized_file_id": "导入批次编号",
+}
+
+
+@dataclass(slots=True)
+class ApprovalNameMaps:
+    """审批单关联对象 ID → 中文显示名批量缓存（杜绝 N+1 查询）。"""
+
+    depts: dict[int, str] = field(default_factory=dict)
+    roles: dict[int, str] = field(default_factory=dict)
+    posts: dict[int, str] = field(default_factory=dict)
+    users: dict[int, str] = field(default_factory=dict)
+
+
+def _to_int_list(raw: Any) -> list[int]:
+    if not isinstance(raw, list):
+        return []
+    result: list[int] = []
+    for item in raw:
+        if isinstance(item, int) and not isinstance(item, bool):
+            result.append(item)
+        elif isinstance(item, str) and item.isdigit():
+            result.append(int(item))
+    return result
+
+
+def _to_int_value(raw: Any) -> int | None:
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str) and raw.isdigit():
+        return int(raw)
+    return None
+
+
+async def build_approval_display_maps(
+    session: AsyncSession,
+    approvals: Sequence[AIActionApproval],
+) -> ApprovalNameMaps:
+    """批量预加载一批审批单引用到的部门/角色/岗位/用户名称（每张表最多 1 次 IN 查询）。"""
+    dept_ids: set[int] = set()
+    role_ids: set[int] = set()
+    post_ids: set[int] = set()
+    user_ids: set[int] = set()
+
+    for appr in approvals:
+        merged: dict[str, Any] = {}
+        if isinstance(appr.request_params, dict):
+            merged.update(appr.request_params)
+        if isinstance(appr.request_body, dict):
+            merged.update(appr.request_body)
+
+        if (did := _to_int_value(merged.get("dept_id"))) is not None:
+            dept_ids.add(did)
+        dept_ids.update(_to_int_list(merged.get("data_scope_dept_ids")))
+        role_ids.update(_to_int_list(merged.get("role_ids")))
+        post_ids.update(_to_int_list(merged.get("post_ids")))
+        if (uid := _to_int_value(merged.get("user_id"))) is not None:
+            user_ids.add(uid)
+        user_ids.update(_to_int_list(merged.get("user_ids")))
+        if (rid := _to_int_value(merged.get("role_id"))) is not None:
+            role_ids.add(rid)
+
+        target_id = _to_int_value(merged.get("id"))
+        if target_id is not None:
+            if appr.tool_name in {"update_user", "delete_user", "reset_user_password"}:
+                user_ids.add(target_id)
+            elif appr.tool_name in {"update_role", "delete_role", "update_role_permissions"}:
+                role_ids.add(target_id)
+
+    name_maps = ApprovalNameMaps()
+    if dept_ids:
+        rows = (await session.execute(select(Dept.id, Dept.name).where(Dept.id.in_(dept_ids)))).all()
+        name_maps.depts = {int(r[0]): str(r[1]) for r in rows}
+    if role_ids:
+        rows = (await session.execute(select(Role.id, Role.name).where(Role.id.in_(role_ids)))).all()
+        name_maps.roles = {int(r[0]): str(r[1]) for r in rows}
+    if post_ids:
+        rows = (await session.execute(select(Post.id, Post.name).where(Post.id.in_(post_ids)))).all()
+        name_maps.posts = {int(r[0]): str(r[1]) for r in rows}
+    if user_ids:
+        rows = (await session.execute(select(User.id, User.username, User.alias).where(User.id.in_(user_ids)))).all()
+        for uid, username, alias in rows:
+            label = f"{alias}（{username}）" if alias and str(alias).strip() else str(username)
+            name_maps.users[int(uid)] = label
+    return name_maps
+
+
+def _format_ref_name(item_id: int, mapping: dict[int, str]) -> str:
+    resolved = mapping.get(item_id)
+    if resolved:
+        return resolved
+    return f"ID={item_id}（未找到）"
+
+
+def _format_ref_list(ids: list[int], mapping: dict[int, str]) -> str:
+    if not ids:
+        return "未分配"
+    names = [_format_ref_name(i, mapping) for i in ids[:10]]
+    suffix = f" 等共 {len(ids)} 项" if len(ids) > 10 else ""
+    return "、".join(names) + suffix
+
+
+def _format_generic_value(key: str, val: Any) -> str:
+    if key.lower() in _SENSITIVE_APPROVAL_KEYS:
+        return "已设置（安全隐藏）"
+    if isinstance(val, bool):
+        return "是" if val else "否"
+    if isinstance(val, list):
+        return f"共 {len(val)} 项" if val else "空"
+    if isinstance(val, dict):
+        return f"{len(val)} 项配置"
+    return str(val)
+
+
+def _display_item(
+    label: str,
+    value: str,
+    emphasis: Literal["normal", "danger", "muted"] = "normal",
+) -> AgentApprovalDisplayItem:
+    return AgentApprovalDisplayItem(label=label, value=value, emphasis=emphasis)
+
+
+def _append_user_fields(
+    items: list[AgentApprovalDisplayItem],
+    payload: dict[str, Any],
+    name_maps: ApprovalNameMaps,
+    *,
+    is_create: bool,
+) -> None:
+    if not is_create and (uid := _to_int_value(payload.get("id"))) is not None:
+        items.append(_display_item("目标用户", _format_ref_name(uid, name_maps.users)))
+    if (username := payload.get("username")) not in (None, ""):
+        items.append(_display_item("登录账号", str(username)))
+    if (alias := payload.get("alias")) not in (None, ""):
+        items.append(_display_item("真实姓名", str(alias)))
+    if (nickname := payload.get("nickname")) not in (None, ""):
+        items.append(_display_item("昵称", str(nickname)))
+    if (email := payload.get("email")) not in (None, ""):
+        items.append(_display_item("电子邮箱", str(email)))
+    if (phone := payload.get("phone")) not in (None, ""):
+        items.append(_display_item("手机号", str(phone)))
+    if "password" in payload and payload.get("password") not in (None, ""):
+        items.append(_display_item("登录密码", "已设置（安全隐藏）", "muted"))
+    if (did := _to_int_value(payload.get("dept_id"))) is not None:
+        items.append(_display_item("所属部门", _format_ref_name(did, name_maps.depts)))
+    if "role_ids" in payload:
+        rids = _to_int_list(payload.get("role_ids"))
+        if rids or not is_create:
+            items.append(_display_item("分配角色", _format_ref_list(rids, name_maps.roles)))
+    if "post_ids" in payload:
+        pids = _to_int_list(payload.get("post_ids"))
+        if pids or not is_create:
+            items.append(_display_item("所属岗位", _format_ref_list(pids, name_maps.posts)))
+    if (sex_val := _to_int_value(payload.get("sex"))) is not None:
+        items.append(_display_item("性别", _USER_SEX_LABELS.get(sex_val, f"未知（{sex_val}）")))
+    if (status_val := _to_int_value(payload.get("status"))) is not None:
+        emphasis: Literal["normal", "danger", "muted"] = "danger" if status_val != 0 else "normal"
+        items.append(_display_item("账号状态", _COMMON_STATUS_LABELS.get(status_val, f"状态 {status_val}"), emphasis))
+    if (remark := payload.get("remark")) not in (None, ""):
+        items.append(_display_item("备注", str(remark)))
+
+
+def _append_role_fields(
+    items: list[AgentApprovalDisplayItem],
+    payload: dict[str, Any],
+    name_maps: ApprovalNameMaps,
+    *,
+    is_create: bool,
+) -> None:
+    if not is_create and (rid := _to_int_value(payload.get("id"))) is not None:
+        items.append(_display_item("目标角色", _format_ref_name(rid, name_maps.roles)))
+    if (name := payload.get("name")) not in (None, ""):
+        items.append(_display_item("角色名称", str(name)))
+    if (code := payload.get("code")) not in (None, ""):
+        items.append(_display_item("角色编码", str(code)))
+    if (desc := payload.get("desc")) not in (None, ""):
+        items.append(_display_item("角色描述", str(desc)))
+    if (ds_val := _to_int_value(payload.get("data_scope"))) is not None:
+        items.append(_display_item("数据范围", _DATA_SCOPE_LABELS.get(ds_val, f"范围 {ds_val}")))
+    if "data_scope_dept_ids" in payload:
+        ds_depts = _to_int_list(payload.get("data_scope_dept_ids"))
+        if ds_depts or not is_create:
+            items.append(_display_item("数据权限部门", _format_ref_list(ds_depts, name_maps.depts)))
+    if (status_val := _to_int_value(payload.get("status"))) is not None:
+        emphasis: Literal["normal", "danger", "muted"] = "danger" if status_val != 0 else "normal"
+        items.append(_display_item("角色状态", _COMMON_STATUS_LABELS.get(status_val, f"状态 {status_val}"), emphasis))
+    if (sort_val := _to_int_value(payload.get("sort"))) is not None and (sort_val != 0 or not is_create):
+        items.append(_display_item("排序值", str(sort_val)))
+    if (remark := payload.get("remark")) not in (None, ""):
+        items.append(_display_item("备注", str(remark)))
+
+
+def build_approval_display_items(
+    approval: AIActionApproval,
+    name_maps: ApprovalNameMaps | None = None,
+) -> tuple[str, list[AgentApprovalDisplayItem]]:
+    """基于实际待执行的 request_params/request_body 生成权威中文核对项，杜绝与执行结果偏差。"""
+    maps = name_maps or ApprovalNameMaps()
+    payload: dict[str, Any] = {}
+    if isinstance(approval.request_params, dict):
+        payload.update(approval.request_params)
+    if isinstance(approval.request_body, dict):
+        payload.update(approval.request_body)
+
+    tool = approval.tool_name
+    items: list[AgentApprovalDisplayItem] = []
+
+    if tool == "create_user":
+        _append_user_fields(items, payload, maps, is_create=True)
+        status_label = _COMMON_STATUS_LABELS.get(_to_int_value(payload.get("status")) or 0, "启用")
+        return f"将新增 1 个{status_label}状态的系统账号", items
+
+    if tool == "update_user":
+        _append_user_fields(items, payload, maps, is_create=False)
+        return "将更新该账号的以下资料", items
+
+    if tool == "batch_update_user_status":
+        uids = _to_int_list(payload.get("user_ids"))
+        status_val = _to_int_value(payload.get("status"))
+        is_disable = status_val is not None and status_val != 0
+        action_label = "批量停用" if is_disable else "批量启用"
+        items.append(_display_item("操作动作", action_label, "danger" if is_disable else "normal"))
+        items.append(_display_item("涉及人数", f"{len(uids)} 名用户"))
+        items.append(_display_item("目标用户", _format_ref_list(uids, maps.users)))
+        items.append(
+            _display_item(
+                "变更后状态",
+                _COMMON_STATUS_LABELS.get(status_val or 0, f"状态 {status_val}"),
+                "danger" if is_disable else "normal",
+            )
+        )
+        return f"将{action_label}选中的 {len(uids)} 名用户", items
+
+    if tool == "delete_user":
+        uid = _to_int_value(payload.get("user_id"))
+        label = _format_ref_name(uid, maps.users) if uid is not None else "未知用户"
+        items.append(_display_item("待删除用户", label, "danger"))
+        items.append(_display_item("操作影响", "删除后该账号将无法登录系统", "danger"))
+        return "将删除指定系统账号，请仔细核对", items
+
+    if tool == "batch_delete_users":
+        uids = _to_int_list(payload.get("user_ids"))
+        items.append(_display_item("涉及人数", f"{len(uids)} 名用户", "danger"))
+        items.append(_display_item("待删除用户", _format_ref_list(uids, maps.users), "danger"))
+        items.append(_display_item("操作影响", "批量删除后相关账号将无法登录系统", "danger"))
+        return f"将批量删除 {len(uids)} 名系统账号，请谨慎确认", items
+
+    if tool == "reset_user_password":
+        uid = _to_int_value(payload.get("user_id"))
+        label = _format_ref_name(uid, maps.users) if uid is not None else "未知用户"
+        has_custom = bool(payload.get("new_password"))
+        items.append(_display_item("目标用户", label, "danger"))
+        items.append(
+            _display_item(
+                "新密码方式",
+                "由管理员指定（已安全隐藏）" if has_custom else "系统自动生成 12 位随机强密码",
+                "muted",
+            )
+        )
+        items.append(_display_item("交付方式", "执行后通过阅后即焚安全卡片展示一次"))
+        return "将重置目标用户登录密码，原密码立即失效", items
+
+    if tool == "create_role":
+        _append_role_fields(items, payload, maps, is_create=True)
+        return "将新增 1 个系统角色", items
+
+    if tool == "update_role":
+        _append_role_fields(items, payload, maps, is_create=False)
+        return "将更新该角色的以下配置", items
+
+    if tool == "delete_role":
+        rid = _to_int_value(payload.get("role_id"))
+        label = _format_ref_name(rid, maps.roles) if rid is not None else "未知角色"
+        items.append(_display_item("待删除角色", label, "danger"))
+        items.append(_display_item("操作影响", "删除后关联用户将失去该角色授权", "danger"))
+        return "将删除指定角色，请谨慎确认", items
+
+    if tool == "update_role_permissions":
+        rid = _to_int_value(payload.get("id"))
+        label = _format_ref_name(rid, maps.roles) if rid is not None else "未知角色"
+        menu_ids = _to_int_list(payload.get("menu_ids"))
+        api_infos = payload.get("api_infos") if isinstance(payload.get("api_infos"), list) else []
+        items.append(_display_item("目标角色", label, "danger"))
+        items.append(_display_item("菜单/按钮权限", f"共 {len(menu_ids)} 项"))
+        items.append(_display_item("接口权限", f"共 {len(api_infos)} 项"))
+        return "将全量更新该角色的菜单与接口权限", items
+
+    if tool == "confirm_users_import_csv":
+        preview = approval.preview_data if isinstance(approval.preview_data, dict) else {}
+        filename = str(preview.get("filename") or preview.get("source_filename") or "花名册导入文件")
+        total = int(preview.get("total") or 0)
+        valid_count = int(preview.get("valid_count") or 0)
+        invalid_count = int(preview.get("invalid_count") or 0)
+        items.append(_display_item("来源文件", filename))
+        items.append(_display_item("总行数", f"{total} 条"))
+        items.append(_display_item("可导入数", f"{valid_count} 条"))
+        if invalid_count > 0:
+            items.append(_display_item("问题行数", f"{invalid_count} 条（导入时将跳过或报错）", "danger"))
+        return f"将批量导入校验通过的 {valid_count} 条用户数据", items
+
+    # L2 call_admin_api 或其他动态工具：使用中文标签兜底渲染参数，过滤敏感值与空值
+    for key, val in payload.items():
+        if val in (None, "", []):
+            continue
+        label = _FIELD_LABELS.get(key, key)
+        if key.lower() in _SENSITIVE_APPROVAL_KEYS:
+            items.append(_display_item(label, "已设置（安全隐藏）", "muted"))
+        else:
+            items.append(_display_item(label, _format_generic_value(key, val)))
+    return "请核对以下业务变更信息后确认执行", items
+
+
+def sanitize_tool_calls_for_client(
+    tool_calls: list[dict[str, Any]] | None,
+    *,
+    include_tech_details: bool,
+) -> list[dict[str, Any]] | None:
+    """按权限裁剪工具步骤条：非超管剥离内部英文工具名，仅保留中文摘要与执行状态。"""
+    if not tool_calls:
+        return None
+    if include_tech_details:
+        return tool_calls
+    cleaned: list[dict[str, Any]] = []
+    for step in tool_calls:
+        if not isinstance(step, dict):
+            continue
+        raw_summary = str(step.get("summary") or "").strip()
+        if not raw_summary or (raw_summary.startswith("执行 ") and raw_summary[3:].isascii()):
+            safe_summary = "正在查询后台业务数据"
+        else:
+            safe_summary = raw_summary
+        item: dict[str, Any] = {
+            "call_id": str(step.get("call_id") or ""),
+            "name": "",
+            "summary": safe_summary,
+        }
+        if "ok" in step:
+            item["ok"] = bool(step["ok"])
+        if "risk_level" in step and step["risk_level"]:
+            item["risk_level"] = step["risk_level"]
+        if "result_summary" in step and step["result_summary"]:
+            item["result_summary"] = str(step["result_summary"])
+        cleaned.append(item)
+    return cleaned
+
+
+def _format_ref_code(trace_id: str | None) -> str:
+    cleaned = (trace_id or "").strip()
+    return cleaned[:8] if cleaned else ""
+
+
+def serialize_approval_for_client(
+    approval: AIActionApproval,
+    *,
+    include_tech_details: bool = False,
+    name_maps: ApprovalNameMaps | None = None,
+) -> AgentApprovalOut:
+    """序列化审批单供前端展示（强制脱敏敏感字段；非超管服务端彻底置空技术详情字段）。"""
+    action_summary, display_items = build_approval_display_items(approval, name_maps)
+    has_failure = bool(
+        approval.error_message
+        or approval.status in {AgentApprovalStatus.FAILED.value, AgentApprovalStatus.EXPIRED.value}
+    )
+    error_ref_code = _format_ref_code(approval.trace_id) if has_failure else ""
+
+    safe_preview: dict[str, Any] | None = None
+    if approval.preview_data and (include_tech_details or approval.tool_name == "confirm_users_import_csv"):
+        safe_preview = sanitize_tool_output_for_llm(approval.preview_data)
+
+    safe_error_message = approval.error_message
+    if not include_tech_details and safe_error_message and "/api/v1/" in safe_error_message:
+        # ⚠️ [Bug Fix] 防止历史/403 失败原因向非超级管理员泄露后端接口路径
+        # 原因：confirm_approval 在 403 分支将 `METHOD /api/v1/...` 写入了 approval.error_message 供日志溯源，
+        # 序列化给普通用户时若原样透传会导致前端出现内部接口地址
+        # 修复：数据库与 operate_log 保留完整路径，非超管响应统一脱敏为中文业务提示
+        safe_error_message = "当前账号权限已变更，无法执行该操作"
+
     return AgentApprovalOut(
         approval_uid=approval.approval_uid,
         conversation_id=int(approval.conversation_id),
         message_id=int(approval.message_id),
-        tool_name=approval.tool_name,
+        tool_name=approval.tool_name if include_tech_details else "",
         risk_level="destructive" if approval.risk_level == ActionRisk.DESTRUCTIVE.value else "write",
         title=approval.title,
-        method=approval.http_method,
-        path=approval.http_path,
-        params=sanitize_tool_output_for_llm(approval.request_params),
-        body=sanitize_tool_output_for_llm(approval.request_body),
-        preview_data=sanitize_tool_output_for_llm(approval.preview_data),
+        action_summary=action_summary,
+        display_items=display_items,
+        method=approval.http_method if include_tech_details else "",
+        path=approval.http_path if include_tech_details else "",
+        params=sanitize_tool_output_for_llm(approval.request_params) if include_tech_details else None,
+        body=sanitize_tool_output_for_llm(approval.request_body) if include_tech_details else None,
+        preview_data=safe_preview,
         status=approval.status,
-        result_snapshot=sanitize_tool_output_for_llm(approval.result_snapshot),
-        error_message=approval.error_message,
-        trace_id=approval.trace_id,
+        result_snapshot=sanitize_tool_output_for_llm(approval.result_snapshot) if include_tech_details else None,
+        error_message=safe_error_message,
+        error_ref_code=error_ref_code,
+        trace_id=approval.trace_id if include_tech_details else "",
         expires_at=approval.expires_at,
         confirmed_at=approval.confirmed_at,
         executed_at=approval.executed_at,
     )
+
+
+async def _record_approval_lifecycle_log(
+    session: AsyncSession,
+    approval: AIActionApproval,
+    *,
+    action: str,
+    success: bool,
+    decision: str,
+    reason: str = "",
+    result_summary: str = "",
+    user_id: int | None = None,
+    username: str | None = None,
+) -> None:
+    """将审批拒绝/过期/权限拦截/执行失败完整写入 operate_log，供超管通过 trace_id 溯源。"""
+    extra: dict[str, Any] = {
+        "approval_uid": approval.approval_uid,
+        "tool_name": approval.tool_name,
+        "decision": decision,
+        "request_params": sanitize_tool_output_for_llm(approval.request_params),
+        "request_body": _strip_sensitive_fields_in_place(approval.request_body),
+    }
+    if reason:
+        extra["reason"] = reason[:500]
+    if result_summary:
+        extra["result_summary"] = result_summary[:500]
+
+    effective_action = action if action.startswith("[AI助手]") else f"[AI助手] {action}"
+    effective_trace_id = (approval.trace_id or CTX_TRACE_ID.get() or "").strip()
+    token = CTX_TRACE_ID.set(effective_trace_id)
+    try:
+        await record_operate_log(
+            session,
+            type="ai_approval",
+            sub_type=OperateType.OTHER,
+            biz_id=approval.approval_uid,
+            action=effective_action,
+            success=success,
+            extra=extra,
+            user_id=user_id,
+            username=username,
+            request_method=approval.http_method,
+            request_url=approval.http_path,
+        )
+    finally:
+        CTX_TRACE_ID.reset(token)
 
 
 def _build_approval_title(tool_name: str, method: str, path: str, args: dict[str, Any]) -> str:
@@ -442,6 +922,7 @@ class AgentOrchestrator:
     ) -> AsyncIterator[str]:
         """执行单轮 SSE 流式对话（内部使用独立 AsyncSession，保障流生命周期稳定）。"""
         loopback = AsgiLoopbackExecutor(fastapi_app)
+        include_tech = bool(current_user.is_superuser)
         async with database.AsyncSessionLocal() as session:
             try:
                 scope = await resolve_agent_scope(session, current_user)
@@ -610,7 +1091,12 @@ class AgentOrchestrator:
                             llm_messages.append({"role": "tool", "tool_call_id": call_id, "content": err_msg})
                             return format_sse_event(
                                 "tool_result",
-                                {"call_id": call_id, "name": tool_name, "ok": False, "summary": err_msg},
+                                {
+                                    "call_id": call_id,
+                                    "name": tool_name if include_tech else "",
+                                    "ok": False,
+                                    "summary": err_msg,
+                                },
                             )
 
                         if spec is None:
@@ -647,11 +1133,11 @@ class AgentOrchestrator:
                             "tool_start",
                             {
                                 "call_id": call_id,
-                                "name": tool_name,
+                                "name": tool_name if include_tech else "",
                                 "risk_level": risk_level.value,
                                 "summary": _build_approval_title(tool_name, method, path, validated)
                                 if risk_level != ActionRisk.READ
-                                else f"执行 {tool_name}",
+                                else (f"执行 {tool_name}" if include_tech else "正在查询后台业务数据"),
                             },
                         )
 
@@ -666,7 +1152,12 @@ class AgentOrchestrator:
                             summary = f"已发现 {len(discovered)} 个当前账号有权调用的后台接口"
                             yield format_sse_event(
                                 "tool_result",
-                                {"call_id": call_id, "name": tool_name, "ok": True, "summary": summary},
+                                {
+                                    "call_id": call_id,
+                                    "name": tool_name if include_tech else "",
+                                    "ok": True,
+                                    "summary": summary,
+                                },
                             )
                             tool_records.append({"call_id": call_id, "name": tool_name, "ok": True, "summary": summary})
                             llm_messages.append(
@@ -692,7 +1183,7 @@ class AgentOrchestrator:
                                     "tool_result",
                                     {
                                         "call_id": call_id,
-                                        "name": tool_name,
+                                        "name": tool_name if include_tech else "",
                                         "ok": True,
                                         "summary": summary,
                                         "artifact": artifact,
@@ -745,7 +1236,7 @@ class AgentOrchestrator:
                                 "tool_result",
                                 {
                                     "call_id": call_id,
-                                    "name": tool_name,
+                                    "name": tool_name if include_tech else "",
                                     "ok": True,
                                     "summary": summary,
                                     "artifact": artifact,
@@ -805,7 +1296,12 @@ class AgentOrchestrator:
                                 session.add(approval)
                                 await session.flush()
 
-                                approval_out = serialize_approval_for_client(approval)
+                                name_maps = await build_approval_display_maps(session, [approval])
+                                approval_out = serialize_approval_for_client(
+                                    approval,
+                                    include_tech_details=include_tech,
+                                    name_maps=name_maps,
+                                )
                                 yield format_sse_event("approval_required", approval_out.model_dump(mode="json"))
                                 tool_records.append(
                                     {
@@ -856,7 +1352,12 @@ class AgentOrchestrator:
                             summary = _summarize_response(lb_res.ok, lb_res.status_code, safe_body)
                             yield format_sse_event(
                                 "tool_result",
-                                {"call_id": call_id, "name": tool_name, "ok": lb_res.ok, "summary": summary},
+                                {
+                                    "call_id": call_id,
+                                    "name": tool_name if include_tech else "",
+                                    "ok": lb_res.ok,
+                                    "summary": summary,
+                                },
                             )
                             tool_records.append(
                                 {"call_id": call_id, "name": tool_name, "ok": lb_res.ok, "summary": summary}
@@ -897,7 +1398,7 @@ class AgentOrchestrator:
                             artifacts.append(artifact)
                         result_event: dict[str, Any] = {
                             "call_id": call_id,
-                            "name": tool_name,
+                            "name": tool_name if include_tech else "",
                             "ok": lb_res.ok,
                             "summary": summary,
                         }
@@ -934,7 +1435,7 @@ class AgentOrchestrator:
                     "done",
                     {
                         "message_id": int(assistant_msg.id),
-                        "trace_id": trace_id,
+                        "trace_id": trace_id if include_tech else "",
                         "usage": {
                             "prompt_tokens": total_prompt_tokens,
                             "completion_tokens": total_completion_tokens,
@@ -943,21 +1444,37 @@ class AgentOrchestrator:
                 )
             except HTTPException as exc:
                 await session.rollback()
-                yield format_sse_event("error", {"code": exc.status_code, "detail": str(exc.detail)})
+                yield format_sse_event(
+                    "error",
+                    {"code": exc.status_code, "detail": str(exc.detail), "ref_code": _format_ref_code(trace_id)},
+                )
             except AgentConfigError as exc:
                 await session.rollback()
-                yield format_sse_event("error", {"code": 503, "detail": str(exc)})
+                yield format_sse_event(
+                    "error",
+                    {"code": 503, "detail": str(exc), "ref_code": _format_ref_code(trace_id)},
+                )
             except AgentUpstreamError as exc:
                 await session.rollback()
                 logger.warning(f"上游 LLM 异常 [trace_id={trace_id} status={exc.status_code}]: {exc.detail[:500]}")
                 detail_msg = str(exc)
                 if exc.detail and exc.detail != detail_msg:
                     detail_msg = f"{detail_msg}：{exc.detail[:240]}"
-                yield format_sse_event("error", {"code": exc.status_code, "detail": detail_msg})
+                yield format_sse_event(
+                    "error",
+                    {"code": exc.status_code, "detail": detail_msg, "ref_code": _format_ref_code(trace_id)},
+                )
             except Exception as exc:
                 await session.rollback()
                 logger.exception(f"AI 对话编排异常 [trace_id={trace_id}]: {exc}")
-                yield format_sse_event("error", {"code": 500, "detail": "AI 助手处理异常，请稍后重试"})
+                yield format_sse_event(
+                    "error",
+                    {
+                        "code": 500,
+                        "detail": "AI 助手处理异常，请稍后重试",
+                        "ref_code": _format_ref_code(trace_id),
+                    },
+                )
 
     async def confirm_approval(
         self,
@@ -981,14 +1498,25 @@ class AgentOrchestrator:
         if approval.status != AgentApprovalStatus.PENDING.value:
             raise HTTPException(status_code=400, detail=f"审批单当前状态为 '{approval.status}'，不可重复处理")
 
+        include_tech = bool(current_user.is_superuser)
         now = datetime.now(timezone.utc)
         expires_at = approval.expires_at
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=timezone.utc)
         if now > expires_at:
             approval.status = AgentApprovalStatus.EXPIRED.value
-            approval.request_body = _strip_sensitive_fields_in_place(approval.request_body)
             approval.error_message = "审批单已过期，请重新发起指令"
+            await _record_approval_lifecycle_log(
+                session,
+                approval,
+                action=f"AI审批单已过期：{approval.title}",
+                success=False,
+                decision="expired",
+                reason=approval.error_message,
+                user_id=int(current_user.id),
+                username=current_user.username,
+            )
+            approval.request_body = _strip_sensitive_fields_in_place(approval.request_body)
             await session.flush()
             raise HTTPException(status_code=410, detail="审批单已过期，请重新发起指令")
 
@@ -996,15 +1524,27 @@ class AgentOrchestrator:
             approval.status = AgentApprovalStatus.REJECTED.value
             approval.confirmed_at = now
             approval.error_message = (req.reason or "").strip() or "用户已拒绝执行"
+            await _record_approval_lifecycle_log(
+                session,
+                approval,
+                action=f"已拒绝AI审批操作：{approval.title}",
+                success=True,
+                decision="reject",
+                reason=approval.error_message,
+                user_id=int(current_user.id),
+                username=current_user.username,
+            )
             approval.request_body = _strip_sensitive_fields_in_place(approval.request_body)
             await session.flush()
+            effective_trace = approval.trace_id or trace_id
             return AgentApprovalConfirmOut(
                 approval_uid=approval.approval_uid,
                 status=approval.status,
                 ok=True,
                 summary="已取消该操作",
                 error_message=approval.error_message,
-                trace_id=approval.trace_id or trace_id,
+                error_ref_code="",
+                trace_id=effective_trace if include_tech else "",
             )
 
         # 二次 RBAC 与黑名单校验（防止挂起期间权限被回收）
@@ -1015,9 +1555,22 @@ class AgentOrchestrator:
             approval.status = AgentApprovalStatus.FAILED.value
             approval.confirmed_at = now
             approval.error_message = f"权限已变更或接口受限：{approval.http_method} {approval.http_path}"
+            await _record_approval_lifecycle_log(
+                session,
+                approval,
+                action=f"AI审批执行被拦截（权限变更）：{approval.title}",
+                success=False,
+                decision="forbidden",
+                reason=approval.error_message,
+                user_id=int(current_user.id),
+                username=current_user.username,
+            )
             approval.request_body = _strip_sensitive_fields_in_place(approval.request_body)
             await session.flush()
-            raise HTTPException(status_code=403, detail=approval.error_message)
+            raise HTTPException(
+                status_code=403,
+                detail="当前账号权限已变更，无法执行该操作" if not include_tech else approval.error_message,
+            )
 
         effective_trace_id = approval.trace_id or trace_id
         user_prompt_excerpt = await session.scalar(
@@ -1098,6 +1651,19 @@ class AgentOrchestrator:
             approval.error_message = _summarize_response(False, lb_res.status_code, safe_snapshot)
             ok = False
 
+        if not ok:
+            await _record_approval_lifecycle_log(
+                session,
+                approval,
+                action=f"AI审批执行失败：{approval.title}",
+                success=False,
+                decision="approve_failed",
+                reason=approval.error_message or "",
+                result_summary=_summarize_response(False, lb_res.status_code, safe_snapshot),
+                user_id=int(current_user.id),
+                username=current_user.username,
+            )
+
         await session.flush()
 
         ephemeral_card = AgentEphemeralSecretCard.model_validate(secret_card_dict) if secret_card_dict else None
@@ -1106,11 +1672,12 @@ class AgentOrchestrator:
             status=approval.status,
             ok=ok,
             summary=_summarize_response(ok, lb_res.status_code, safe_snapshot),
-            result_snapshot=sanitize_tool_output_for_llm(approval.result_snapshot),
+            result_snapshot=sanitize_tool_output_for_llm(approval.result_snapshot) if include_tech else None,
             error_message=approval.error_message,
+            error_ref_code=_format_ref_code(effective_trace_id) if not ok else "",
             domain_mutated=domains,
             ephemeral_secret=ephemeral_card,
-            trace_id=effective_trace_id,
+            trace_id=effective_trace_id if include_tech else "",
         )
 
 

@@ -25,9 +25,11 @@ from app.schemas.agent import (
 from app.schemas.base import Success
 from app.services.agent.orchestrator import (
     agent_orchestrator,
+    build_approval_display_maps,
     enforce_ai_rate_limits,
     is_ai_admin,
     resolve_model_config,
+    sanitize_tool_calls_for_client,
     serialize_approval_for_client,
 )
 from app.services.agent.policy import resolve_agent_scope
@@ -209,6 +211,7 @@ async def list_conversation_messages(
         ).all()
     )
 
+    include_tech = bool(current_user.is_superuser)
     approvals_by_msg: dict[int, list[AgentApprovalOut]] = {}
     if messages:
         msg_ids = [int(m.id) for m in messages]
@@ -225,8 +228,15 @@ async def list_conversation_messages(
                 )
             ).all()
         )
+        name_maps = await build_approval_display_maps(session, approvals)
         for appr in approvals:
-            approvals_by_msg.setdefault(int(appr.message_id), []).append(serialize_approval_for_client(appr))
+            approvals_by_msg.setdefault(int(appr.message_id), []).append(
+                serialize_approval_for_client(
+                    appr,
+                    include_tech_details=include_tech,
+                    name_maps=name_maps,
+                )
+            )
 
     data = [
         AgentMessageOut(
@@ -235,11 +245,11 @@ async def list_conversation_messages(
             role=m.role,
             content=m.content,
             attachments=m.attachments,
-            tool_calls=m.tool_calls,
+            tool_calls=sanitize_tool_calls_for_client(m.tool_calls, include_tech_details=include_tech),
             artifacts=m.artifacts,
             approvals=approvals_by_msg.get(int(m.id), []),
-            model_code=m.model_code,
-            trace_id=m.trace_id,
+            model_code=m.model_code if include_tech else "",
+            trace_id=m.trace_id if include_tech else "",
             prompt_tokens=int(m.prompt_tokens),
             completion_tokens=int(m.completion_tokens),
             created_at=m.created_at,

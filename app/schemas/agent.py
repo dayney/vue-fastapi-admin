@@ -234,23 +234,34 @@ class AgentConversationOut(BaseModel):
     updated_at: datetime
 
 
+class AgentApprovalDisplayItem(BaseModel):
+    """面向业务用户的审批核对项（由后端权威翻译，避免暴露数据库字段名）。"""
+
+    label: str = Field(..., description="中文字段标签，如：登录账号、所属部门、账号状态")
+    value: str = Field(..., description="可读业务值，如：前端组、启用、已设置（安全隐藏）")
+    emphasis: Literal["normal", "danger", "muted"] = Field("normal", description="视觉强调语义")
+
+
 class AgentApprovalOut(BaseModel):
-    """审批单展示契约（绝不含一次性明文密码）。"""
+    """审批单展示契约（非超管服务端裁剪技术字段，绝不含一次性明文密码）。"""
 
     approval_uid: str
     conversation_id: int
     message_id: int
-    tool_name: str
+    tool_name: str = ""
     risk_level: Literal["write", "destructive"]
     title: str
-    method: str
-    path: str
+    action_summary: str = ""
+    display_items: list[AgentApprovalDisplayItem] = Field(default_factory=list)
+    method: str = ""
+    path: str = ""
     params: Optional[dict[str, Any]] = None
     body: Optional[dict[str, Any]] = None
     preview_data: Optional[dict[str, Any]] = None
     status: str
     result_snapshot: Optional[dict[str, Any]] = None
     error_message: Optional[str] = None
+    error_ref_code: str = ""
     trace_id: str = ""
     expires_at: datetime
     confirmed_at: Optional[datetime] = None
@@ -285,6 +296,7 @@ class AgentApprovalConfirmOut(BaseModel):
     summary: str
     result_snapshot: Optional[dict[str, Any]] = None
     error_message: Optional[str] = None
+    error_ref_code: str = ""
     domain_mutated: list[str] = Field(default_factory=list)
     ephemeral_secret: Optional[AgentEphemeralSecretCard] = None
     trace_id: str = ""
@@ -316,6 +328,7 @@ class AgentMessageOut(BaseModel):
     approvals: list[AgentApprovalOut] = Field(default_factory=list)
     model_code: str = ""
     trace_id: str = ""
+    error_ref_code: str = ""
     prompt_tokens: int = 0
     completion_tokens: int = 0
     created_at: datetime

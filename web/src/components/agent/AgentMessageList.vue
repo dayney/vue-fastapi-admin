@@ -81,8 +81,11 @@
                     size="xs"
                     :class="toolStatusClass(resolveStepStatus(step))"
                   />
-                  <span class="font-medium text-fg">{{ step.summary || step.name }}</span>
-                  <code class="rounded bg-subtle px-1 py-0.5 text-caption text-fg-muted">
+                  <span class="font-medium text-fg">{{ step.summary || (userStore.isSuperUser ? step.name : '执行业务查询') }}</span>
+                  <code
+                    v-if="userStore.isSuperUser && step.name"
+                    class="rounded bg-subtle px-1 py-0.5 text-caption text-fg-muted"
+                  >
                     {{ step.name }}
                   </code>
                 </div>
@@ -246,7 +249,12 @@
           v-if="msg.status === 'error' && msg.error_detail"
           class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger-soft px-3 py-2 text-caption text-danger"
         >
-          <span class="min-w-0 flex-1 break-words">{{ msg.error_detail }}</span>
+          <div class="min-w-0 flex-1 space-y-0.5 break-words">
+            <div>{{ msg.error_detail }}</div>
+            <div v-if="msg.error_ref_code" class="text-caption text-danger/80">
+              {{ `参考编号：${msg.error_ref_code}` }}
+            </div>
+          </div>
           <el-button
             v-if="canRetry"
             size="small"
@@ -258,9 +266,9 @@
           </el-button>
         </div>
 
-        <!-- Trace ID 与元信息 -->
+        <!-- 仅超级管理员可见：Trace ID 与模型编码 -->
         <div
-          v-if="msg.trace_id && msg.status !== 'streaming'"
+          v-if="userStore.isSuperUser && msg.trace_id && msg.status !== 'streaming'"
           class="flex flex-wrap items-center gap-3 text-caption text-fg-muted"
         >
           <span>{{ `Trace ID: ${msg.trace_id}` }}</span>
@@ -274,6 +282,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import AppIcon from '@/components/icon/AppIcon.vue'
+import { useUserStore } from '@/stores/user'
 import type {
   AgentApprovalConfirmPayload,
   AgentMessage,
@@ -295,6 +304,7 @@ const emit = defineEmits<{
   retry: []
 }>()
 
+const userStore = useUserStore()
 const scrollContainerRef = ref<HTMLElement | null>(null)
 const expandedToolsMap = ref<Record<string, boolean>>({})
 

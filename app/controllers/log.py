@@ -146,7 +146,8 @@ class OperateLogController(CRUDBase[OperateLog, BaseModel, BaseModel]):
         if success is not None:
             clauses.append(OperateLog.success.is_(success))
         if trace_id:
-            clauses.append(OperateLog.trace_id == trace_id)
+            # 支持输入完整 trace_id 或 8 位短参考编号前缀检索
+            clauses.append(OperateLog.trace_id.istartswith(trace_id.strip()))
         if start_time is not None:
             clauses.append(OperateLog.created_at >= normalize_utc_datetime(start_time))
         if end_time is not None:

@@ -402,11 +402,15 @@ export const useAgentStore = defineStore('agent', () => {
               tool_name: evt.tool_name,
               risk_level: evt.risk_level,
               title: evt.title,
+              action_summary: evt.action_summary,
+              display_items: evt.display_items,
               method: evt.method,
               path: evt.path,
               params: evt.params,
               body: evt.body,
               preview_data: evt.preview_data,
+              error_ref_code: evt.error_ref_code,
+              trace_id: evt.trace_id,
               status: 'pending',
               expires_at: evt.expires_at,
             }
@@ -427,6 +431,7 @@ export const useAgentStore = defineStore('agent', () => {
           onError: (evt) => {
             streamMsg.status = 'error'
             streamMsg.error_detail = evt.detail
+            streamMsg.error_ref_code = evt.ref_code
             if (evt.code === 429) {
               feedback.message.warning(
                 `请求过于频繁或已达今日上限：${evt.detail}`,
@@ -474,6 +479,10 @@ export const useAgentStore = defineStore('agent', () => {
         target.status = data.status
         target.result_snapshot = data.result_snapshot
         target.error_message = data.error_message
+        target.error_ref_code = data.error_ref_code
+        if (data.trace_id) {
+          target.trace_id = data.trace_id
+        }
         if (data.ephemeral_secret) {
           target.has_ephemeral_secret = true
         }

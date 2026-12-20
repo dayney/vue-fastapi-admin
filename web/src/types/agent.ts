@@ -244,20 +244,31 @@ export type AgentArtifact =
       }
     }
 
-/** 审批卡片数据 */
+/** 面向业务用户的审批核对项（由后端权威翻译，禁止直接暴露数据库字段名） */
+export interface AgentApprovalDisplayItem {
+  label: string
+  value: string
+  emphasis?: 'normal' | 'danger' | 'muted'
+}
+
+/** 审批卡片数据（非超管服务端已裁剪技术字段） */
 export interface AgentApprovalItem {
   approval_uid: string
   tool_name?: string
   risk_level: Exclude<AgentRiskLevel, 'read'>
   title: string
-  method: string
-  path: string
+  action_summary?: string
+  display_items?: AgentApprovalDisplayItem[]
+  method?: string
+  path?: string
   params?: Record<string, unknown> | null
   body?: Record<string, unknown> | null
   preview_data?: AgentImportPreviewData | Record<string, unknown> | null
   status: AgentApprovalStatus
   result_snapshot?: Record<string, unknown> | null
   error_message?: string | null
+  error_ref_code?: string
+  trace_id?: string
   expires_at: string
   confirmed_at?: string | null
   executed_at?: string | null
@@ -279,9 +290,10 @@ export interface AgentApprovalConfirmResult {
   summary: string
   result_snapshot?: Record<string, unknown> | null
   error_message?: string | null
+  error_ref_code?: string
   domain_mutated: string[]
   ephemeral_secret?: AgentEphemeralSecret | null
-  trace_id: string
+  trace_id?: string
 }
 
 /** Token 用量 */
@@ -302,6 +314,7 @@ export interface AgentMessage {
   approvals?: AgentApprovalItem[]
   model_code?: string
   trace_id?: string
+  error_ref_code?: string
   prompt_tokens?: number
   completion_tokens?: number
   status?: 'streaming' | 'done' | 'error' | 'aborted'
@@ -350,11 +363,15 @@ export interface AgentSseApprovalRequiredEvent {
   tool_name?: string
   risk_level: Exclude<AgentRiskLevel, 'read'>
   title: string
-  method: string
-  path: string
+  action_summary?: string
+  display_items?: AgentApprovalDisplayItem[]
+  method?: string
+  path?: string
   params?: Record<string, unknown> | null
   body?: Record<string, unknown> | null
   preview_data?: AgentImportPreviewData | Record<string, unknown> | null
+  error_ref_code?: string
+  trace_id?: string
   expires_at: string
 }
 
@@ -364,13 +381,14 @@ export interface AgentSseDomainMutatedEvent {
 
 export interface AgentSseDoneEvent {
   message_id: number
-  trace_id: string
+  trace_id?: string
   usage?: AgentTokenUsage
 }
 
 export interface AgentSseErrorEvent {
   code: number
   detail: string
+  ref_code?: string
 }
 
 export interface AgentSseHandlers {
